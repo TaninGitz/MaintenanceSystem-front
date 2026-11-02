@@ -1,0 +1,47 @@
+/* Tailwind v4 — single import (no tailwind.config.js needed; the PostCSS plugin in
+   .postcssrc.json scans your templates). Add @theme / @utility blocks here to
+   customize design tokens. See GUIDE.md "Tailwind v4" + "UI design language". */
+@import "tailwindcss";
+
+/* Angular CDK overlay styling (needed for the modal backdrop / connected overlays). */
+@import "@angular/cdk/overlay-prebuilt.css";
+
+/* ============================================================================
+   UI design language (extracted from the E-Testing project — see GUIDE §12).
+   Palette: sky = primary, indigo+emerald = accent gradient, slate = neutral text/
+   borders, rose = destructive. These are stock Tailwind colors, so no @theme color
+   overrides are needed — the helpers below just package the repeated patterns.
+   Components may use these OR the raw utility strings directly (both are fine).
+   ============================================================================ */
+
+/* The signature card-top accent bar. Usage: <div class="accent-bar"></div> as the first
+   child of an `overflow-hidden rounded-lg bg-white shadow` card. */
+@utility accent-bar {
+  height: 0.375rem;
+  background-image: linear-gradient(
+    to right,
+    var(--color-sky-500),
+    var(--color-indigo-500),
+    var(--color-emerald-500)
+  );
+}
+
+/* White surface card. Pair with an inner `p-5` (or `p-4`) content div. */
+@utility card {
+  @apply rounded-lg bg-white shadow;
+}
+
+/* Standard text input / select. */
+@utility field {
+  @apply w-full rounded border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none;
+}
+
+/* Primary action button. */
+@utility btn-primary {
+  @apply rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50;
+}
+
+/* Secondary / cancel button. */
+@utility btn-ghost {
+  @apply rounded px-4 py-2 text-sm text-slate-600 hover:bg-slate-100;
+}
