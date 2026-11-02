@@ -5,8 +5,10 @@ import config from '../../config';
 
 export interface CurrentUser {
   id: number;
+  employeeCode: string;
   name: string;
-  roles: string[];
+  departmentId: number | null;
+  roles: string[]; // exactly one role per user (spec §3) — roles[0]
   permissions: string[];
   mustChangePassword: boolean;
 }
@@ -14,7 +16,7 @@ export interface CurrentUser {
 interface AuthResponse {
   message: string;
   accessToken: string;
-  user: { id: number; name: string; roles: string[] };
+  user: { id: number; employeeCode: string; name: string; departmentId: number | null; roles: string[] };
   mustChangePassword: boolean;
 }
 
@@ -44,7 +46,9 @@ export class AuthService {
     const { permissions } = decodeAccessToken(res.accessToken);
     this.currentUserSubject.next({
       id: res.user.id,
+      employeeCode: res.user.employeeCode,
       name: res.user.name,
+      departmentId: res.user.departmentId,
       roles: res.user.roles,
       permissions,
       mustChangePassword: res.mustChangePassword,
@@ -63,9 +67,9 @@ export class AuthService {
     return this.currentUserSubject.value?.permissions.includes(code) ?? false;
   }
 
-  login(username: string, password: string): Observable<AuthResponse> {
+  login(employeeCode: string, password: string): Observable<AuthResponse> {
     return this.http
-      .post<AuthResponse>(config.apiServer + '/api/auth/login', { username, password }, { withCredentials: true })
+      .post<AuthResponse>(config.apiServer + '/api/auth/login', { employeeCode, password }, { withCredentials: true })
       .pipe(tap((res) => this.applySession(res)));
   }
 

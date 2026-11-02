@@ -58,9 +58,9 @@ import AppSwal from '../shared/swal-theme';
             <span class="text-sm font-semibold">รหัสพนักงาน</span>
             <input
               class="field h-14 text-lg"
-              name="username"
+              name="employeeCode"
               placeholder="เช่น 650123"
-              [(ngModel)]="username"
+              [(ngModel)]="employeeCode"
               autocomplete="username"
             />
           </label>
@@ -84,7 +84,7 @@ import AppSwal from '../shared/swal-theme';
   `,
 })
 export class SignInComponent implements OnDestroy {
-  username = '';
+  employeeCode = '';
   password = '';
   loading = false;
   now = new Date();
@@ -98,7 +98,7 @@ export class SignInComponent implements OnDestroy {
 
   submit() {
     this.loading = true;
-    this.auth.login(this.username, this.password).subscribe({
+    this.auth.login(this.employeeCode, this.password).subscribe({
       next: () => {
         this.loading = false;
         this.router.navigate(['/app']); // authGuard redirects to /change-password if required

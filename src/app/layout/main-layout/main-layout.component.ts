@@ -4,6 +4,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/rou
 import { AuthService } from '../../services/auth.service';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { initials } from '../../shared/initials';
+import { roleLabel } from '../../shared/roles';
 import { NavLink, visibleNavLinks } from '../../shared/nav-links';
 
 // App shell (mockup V2Board/V2Master): white rounded sidebar 216px on PC (lg+), collapsing
@@ -44,8 +45,8 @@ import { NavLink, visibleNavLinks } from '../../shared/nav-links';
           {{ userInitials }}
         </span>
         <span class="flex min-w-0 flex-col leading-tight">
-          <span class="truncate text-sm font-semibold">{{ auth.currentUser?.name }}</span>
-          <span class="truncate text-xs text-muted">{{ auth.currentUser?.roles?.[0] }}</span>
+          <span class="truncate text-sm font-semibold" [title]="auth.currentUser?.name ?? ''">{{ auth.currentUser?.name }}</span>
+          <span class="truncate text-xs text-muted">{{ userRole }}</span>
         </span>
         <button
           type="button"
@@ -107,6 +108,10 @@ export class MainLayoutComponent {
 
   get userInitials(): string {
     return initials(this.auth.currentUser?.name);
+  }
+
+  get userRole(): string {
+    return roleLabel(this.auth.currentUser?.roles[0]);
   }
 
   logout() {
