@@ -1,47 +1,155 @@
 /* Tailwind v4 — single import (no tailwind.config.js needed; the PostCSS plugin in
-   .postcssrc.json scans your templates). Add @theme / @utility blocks here to
-   customize design tokens. See GUIDE.md "Tailwind v4" + "UI design language". */
+   .postcssrc.json scans your templates). Design tokens live in @theme below. */
 @import "tailwindcss";
 
 /* Angular CDK overlay styling (needed for the modal backdrop / connected overlays). */
 @import "@angular/cdk/overlay-prebuilt.css";
 
 /* ============================================================================
-   UI design language (extracted from the E-Testing project — see GUIDE §12).
-   Palette: sky = primary, indigo+emerald = accent gradient, slate = neutral text/
-   borders, rose = destructive. These are stock Tailwind colors, so no @theme color
-   overrides are needed — the helpers below just package the repeated patterns.
-   Components may use these OR the raw utility strings directly (both are fine).
+   Font — Anuphan, self-hosted (factory PCs may have no internet). Variable font, so one
+   file per unicode subset covers every weight. See src/fonts/anuphan/README.txt.
    ============================================================================ */
-
-/* The signature card-top accent bar. Usage: <div class="accent-bar"></div> as the first
-   child of an `overflow-hidden rounded-lg bg-white shadow` card. */
-@utility accent-bar {
-  height: 0.375rem;
-  background-image: linear-gradient(
-    to right,
-    var(--color-sky-500),
-    var(--color-indigo-500),
-    var(--color-emerald-500)
-  );
+@font-face {
+  font-family: "Anuphan";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("./fonts/anuphan/anuphan-thai.woff2") format("woff2");
+  unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "Anuphan";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("./fonts/anuphan/anuphan-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Anuphan";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("./fonts/anuphan/anuphan-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* White surface card. Pair with an inner `p-5` (or `p-4`) content div. */
+/* ============================================================================
+   UI design language — "Soft Modern" from maintenance-mockup-v2.html.
+   Full rationale + status colour table: ARCHITECTURE.md §5.1. Status/priority badge
+   classes are assigned in one place: src/app/shared/status-badge.ts.
+   ============================================================================ */
+@theme {
+  --font-sans: "Anuphan", ui-sans-serif, system-ui, sans-serif;
+
+  --color-page: #eef1f6;
+  --color-soft: #f7f8fb;
+  --color-ink: #1c2233;
+  --color-muted: #6b7389;
+  --color-line: #e3e7ef;
+  --color-line-strong: #d5dae5;
+
+  --color-primary: #3056d3;
+  --color-primary-hover: #2342a8;
+  --color-primary-tint: #e8edfc;
+
+  --color-danger: #b3261e;
+  --color-danger-tint: #ffe4e1;
+  --color-danger-line: #f2b8b2;
+  --color-danger-soft: #fff4f3;
+
+  --color-success: #12805c;
+  --color-success-dot: #12a071;
+  --color-success-tint: #ddf5ec;
+  --color-success-ink: #0b6b4f;
+
+  --color-warn-tint: #fff1d6;
+  --color-warn-ink: #8a5300;
+  --color-hold-tint: #ede7ff;
+  --color-hold-ink: #5b3ab0;
+  --color-neutral-tint: #eef1f6;
+  --color-neutral-ink: #475069;
+
+  --shadow-card: 0 8px 24px rgba(28, 34, 51, 0.06);
+  --shadow-float: 0 6px 16px rgba(28, 34, 51, 0.05);
+  --shadow-primary: 0 8px 20px rgba(48, 86, 211, 0.28);
+
+  --animate-fade-up: fade-up 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+}
+
+/* White surface card (mockup radius 22–32px; 24px is the PC default). */
 @utility card {
-  @apply rounded-lg bg-white shadow;
+  @apply rounded-3xl bg-white shadow-card;
 }
 
-/* Standard text input / select. */
+/* Text input / select — mockup: 1.5px border, soft fill, primary focus ring. 48px tall
+   (spec ≥44px touch target); tablet-first screens may go h-14. */
 @utility field {
-  @apply w-full rounded border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none;
+  @apply h-12 w-full rounded-2xl border-[1.5px] border-line bg-soft px-4 text-ink transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15 focus:outline-none;
 }
 
-/* Primary action button. */
+/* Pill buttons. Primary = blue with glow; ghost = white floating; danger = red outline. */
 @utility btn-primary {
-  @apply rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50;
+  @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 font-semibold text-white shadow-primary transition hover:bg-primary-hover active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-ghost {
+  @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-ink shadow-float transition hover:text-primary active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-danger {
+  @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full border-[1.5px] border-danger-line bg-white px-5 font-bold text-danger transition hover:bg-danger-soft active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50;
 }
 
-/* Secondary / cancel button. */
-@utility btn-ghost {
-  @apply rounded px-4 py-2 text-sm text-slate-600 hover:bg-slate-100;
+/* Status / priority pill — colour comes from status-badge.ts. */
+@utility badge {
+  @apply inline-flex h-7 items-center rounded-full px-3 text-[13px] font-bold whitespace-nowrap;
+}
+
+/* Page heading (mockup 28px bold). */
+@utility page-title {
+  @apply text-[28px] leading-tight font-bold text-ink;
+}
+
+/* Tables on white cards: muted header, soft row hover. */
+@utility table-soft {
+  @apply w-full text-left text-sm;
+  & thead {
+    @apply text-muted;
+  }
+  & th {
+    @apply px-3 py-2 font-semibold;
+  }
+  & td {
+    @apply border-t border-line px-3 py-3;
+  }
+  & tbody tr {
+    @apply transition-colors hover:bg-soft;
+  }
+}
+
+/* The mockup animates a lot (fade-up, sheen, ping) — honour the OS setting. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

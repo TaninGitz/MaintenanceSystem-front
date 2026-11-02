@@ -9,20 +9,21 @@ import AppSwal from '../shared/swal-theme';
   standalone: true,
   imports: [FormsModule],
   template: `
-    <div class="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-      <form class="w-full max-w-sm space-y-4 rounded-xl bg-white p-8 shadow" (ngSubmit)="submit()">
-        <h1 class="text-center text-2xl font-bold text-slate-800">Change password</h1>
-        <input
-          class="w-full rounded border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
-          name="old" type="password" placeholder="Current password" [(ngModel)]="oldPassword"
-        />
-        <input
-          class="w-full rounded border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
-          name="new" type="password" placeholder="New password (min 6)" [(ngModel)]="newPassword"
-        />
-        <button type="submit" class="w-full rounded bg-sky-700 py-2 font-medium text-white hover:bg-sky-800">
-          Update password
-        </button>
+    <div class="flex min-h-screen items-center justify-center p-4">
+      <form class="flex w-full max-w-md animate-fade-up flex-col gap-5 rounded-[32px] bg-white p-8 shadow-card" (ngSubmit)="submit()">
+        <div class="flex flex-col gap-1">
+          <h1 class="text-[26px] font-bold">เปลี่ยนรหัสผ่าน</h1>
+          <p class="text-[15px] text-muted">ต้องตั้งรหัสผ่านใหม่ก่อนเข้าใช้งานครั้งแรก</p>
+        </div>
+        <label class="flex flex-col gap-2">
+          <span class="text-sm font-semibold">รหัสผ่านปัจจุบัน</span>
+          <input class="field" name="old" type="password" [(ngModel)]="oldPassword" autocomplete="current-password" />
+        </label>
+        <label class="flex flex-col gap-2">
+          <span class="text-sm font-semibold">รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)</span>
+          <input class="field" name="new" type="password" [(ngModel)]="newPassword" autocomplete="new-password" />
+        </label>
+        <button type="submit" class="btn-primary">บันทึกรหัสผ่านใหม่</button>
       </form>
     </div>
   `,
@@ -36,11 +37,11 @@ export class ChangePasswordComponent {
   submit() {
     this.auth.changePassword(this.oldPassword, this.newPassword).subscribe({
       next: () => {
-        AppSwal.fire({ title: 'Success', icon: 'success', timer: 1500, showConfirmButton: false }).then(() =>
+        AppSwal.fire({ title: 'เปลี่ยนรหัสผ่านแล้ว', icon: 'success', timer: 1500, showConfirmButton: false }).then(() =>
           this.router.navigate(['/app'])
         );
       },
-      error: (err) => AppSwal.fire({ title: 'Error', text: err.error?.message || 'Failed', icon: 'error' }),
+      error: (err) => AppSwal.fire({ title: 'ไม่สำเร็จ', text: err.error?.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ', icon: 'error' }),
     });
   }
 }

@@ -25,7 +25,9 @@ export type IconName =
   | 'bell'
   | 'chart'
   | 'dashboard'
-  | 'history';
+  | 'history'
+  | 'wrench'
+  | 'card';
 
 // Small inline-SVG icon set (Heroicons-mini style paths) — no icon library dependency,
 // consistent with the template's conservative-stack philosophy (GUIDE §4). Usage:
@@ -35,6 +37,13 @@ export type IconName =
   standalone: true,
   template: `
     @switch (name) {
+      <!-- wrench + card: stroke style, lifted from maintenance-mockup-v2.html (logo / card tap) -->
+      @case ('wrench') {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>
+      }
+      @case ('card') {
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M6.5 10h4M6.5 14h6"/><path d="M19 9.5a4 4 0 0 1 0 5M21 7.5a7 7 0 0 1 0 9"/></svg>
+      }
       @case ('edit') {
         <svg viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-8.5 8.5a2 2 0 01-.878.507l-3 .857a.5.5 0 01-.618-.618l.857-3a2 2 0 01.507-.878l8.5-8.5z"/></svg>
       }

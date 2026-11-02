@@ -18,7 +18,7 @@ export interface SearchableOption {
   template: `
     <div>
       <input
-        class="w-full rounded border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
+        class="field"
         [placeholder]="placeholder"
         [(ngModel)]="query"
         (focus)="open = true"
@@ -26,16 +26,16 @@ export interface SearchableOption {
         (blur)="onBlur()"
       />
       @if (open) {
-        <div class="mt-1 max-h-48 overflow-y-auto rounded border border-slate-200 bg-white shadow">
+        <div class="mt-1 max-h-48 overflow-y-auto rounded-2xl border border-line bg-white py-1 shadow-card">
           @for (opt of filtered(); track opt.id) {
-            <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-sky-50" (mousedown)="select(opt)">
+            <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-primary-tint" (mousedown)="select(opt)">
               {{ opt.label }}
               @if (opt.sublabel) {
-                <span class="text-slate-400">— {{ opt.sublabel }}</span>
+                <span class="text-muted">— {{ opt.sublabel }}</span>
               }
             </button>
           } @empty {
-            <div class="px-3 py-2 text-sm text-slate-400">No matches</div>
+            <div class="px-3 py-2 text-sm text-muted">ไม่พบรายการ</div>
           }
         </div>
       }
@@ -45,7 +45,7 @@ export interface SearchableOption {
 export class SearchableSelectComponent implements OnChanges {
   @Input() options: SearchableOption[] = [];
   @Input() value: any = null;
-  @Input() placeholder = 'Search...';
+  @Input() placeholder = 'ค้นหา...';
   @Output() valueChange = new EventEmitter<any>();
 
   query = '';

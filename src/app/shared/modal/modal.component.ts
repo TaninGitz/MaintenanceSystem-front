@@ -18,28 +18,28 @@ import { A11yModule } from '@angular/cdk/a11y';
   template: `
     @if (open) {
       <div
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
         (click)="close.emit()"
       >
         <div
-          class="w-full max-w-lg rounded-lg bg-white shadow-xl"
+          class="w-full max-w-lg animate-fade-up rounded-[26px] bg-white shadow-xl"
           cdkTrapFocus
           cdkTrapFocusAutoCapture
           (click)="$event.stopPropagation()"
           (keydown.escape)="close.emit()"
         >
-          <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-            <h3 class="text-lg font-semibold text-slate-800">{{ title }}</h3>
+          <div class="flex items-center justify-between px-6 pt-5 pb-2">
+            <h3 class="text-xl font-bold">{{ title }}</h3>
             <button
               type="button"
-              class="text-slate-400 hover:text-slate-600"
-              aria-label="Close"
+              class="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-2xl text-muted hover:bg-soft hover:text-ink"
+              aria-label="ปิด"
               (click)="close.emit()"
             >
               &times;
             </button>
           </div>
-          <div class="px-5 py-4">
+          <div class="px-6 pt-2 pb-6">
             <ng-content></ng-content>
           </div>
         </div>

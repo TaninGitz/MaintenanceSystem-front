@@ -7,13 +7,13 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
   selector: 'app-pagination',
   standalone: true,
   template: `
-    <div class="flex flex-col items-center justify-between gap-2 border-t border-slate-200 px-1 py-3 text-sm text-slate-600 sm:flex-row">
+    <div class="flex flex-col items-center justify-between gap-2 border-t border-line px-1 pt-4 text-sm text-muted sm:flex-row">
       <span>ทั้งหมด {{ total }} รายการ</span>
       <div class="flex items-center gap-2">
         <button
           type="button"
           title="หน้าก่อนหน้า"
-          class="rounded border border-slate-300 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+          class="h-10 cursor-pointer rounded-full bg-soft px-4 font-semibold text-ink hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
           [disabled]="page <= 1"
           (click)="pageChange.emit(page - 1)"
         >
@@ -23,7 +23,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
         <button
           type="button"
           title="หน้าถัดไป"
-          class="rounded border border-slate-300 px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+          class="h-10 cursor-pointer rounded-full bg-soft px-4 font-semibold text-ink hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
           [disabled]="page >= totalPages"
           (click)="pageChange.emit(page + 1)"
         >

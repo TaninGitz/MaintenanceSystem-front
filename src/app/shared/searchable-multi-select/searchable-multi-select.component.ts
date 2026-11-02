@@ -16,15 +16,15 @@ import { SearchableOption } from '../searchable-select/searchable-select.compone
       @if (selectedOptions().length > 0) {
         <div class="mb-2 flex flex-wrap gap-1.5">
           @for (opt of selectedOptions(); track opt.id) {
-            <span class="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-medium text-sky-700">
+            <span class="inline-flex items-center gap-1 rounded-full bg-primary-tint px-2.5 py-1 text-xs font-semibold text-primary">
               {{ opt.label }}
-              <button type="button" title="เอาออก" class="text-sky-500 hover:text-sky-800" (click)="remove(opt.id)">&times;</button>
+              <button type="button" title="เอาออก" class="text-primary/60 hover:text-primary" (click)="remove(opt.id)">&times;</button>
             </span>
           }
         </div>
       }
       <input
-        class="w-full rounded border border-slate-300 px-3 py-2 focus:border-sky-500 focus:outline-none"
+        class="field"
         [placeholder]="placeholder"
         [(ngModel)]="query"
         (focus)="open = true"
@@ -32,16 +32,16 @@ import { SearchableOption } from '../searchable-select/searchable-select.compone
         (blur)="onBlur()"
       />
       @if (open) {
-        <div class="mt-1 max-h-48 overflow-y-auto rounded border border-slate-200 bg-white shadow">
+        <div class="mt-1 max-h-48 overflow-y-auto rounded-2xl border border-line bg-white py-1 shadow-card">
           @for (opt of filtered(); track opt.id) {
-            <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-sky-50" (mousedown)="select(opt)">
+            <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-primary-tint" (mousedown)="select(opt)">
               {{ opt.label }}
               @if (opt.sublabel) {
-                <span class="text-slate-400">— {{ opt.sublabel }}</span>
+                <span class="text-muted">— {{ opt.sublabel }}</span>
               }
             </button>
           } @empty {
-            <div class="px-3 py-2 text-sm text-slate-400">No matches (ไม่พบ)</div>
+            <div class="px-3 py-2 text-sm text-muted">ไม่พบรายการ</div>
           }
         </div>
       }

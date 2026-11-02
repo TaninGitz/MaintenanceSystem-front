@@ -13,7 +13,7 @@ import AppSwal from './swal-theme';
 export function exportExcel(http: HttpClient, url: string, filenameBase: string) {
   http.get(url, { responseType: 'blob' }).subscribe({
     next: (blob) => downloadBlob(blob, buildExportFilename(filenameBase, [], 'xlsx')),
-    error: () => AppSwal.fire({ title: 'Error', text: 'Export failed', icon: 'error' }),
+    error: () => AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: 'Export ไม่สำเร็จ', icon: 'error' }),
   });
 }
 
@@ -23,8 +23,8 @@ export function importExcel(http: HttpClient, url: string, file: File, onSuccess
   http.post(url, formData).subscribe({
     next: (res: any) => {
       AppSwal.fire({
-        title: 'Imported',
-        text: `Created ${res.created}, updated ${res.updated}`,
+        title: 'นำเข้าข้อมูลแล้ว',
+        text: `เพิ่ม ${res.created} รายการ · แก้ไข ${res.updated} รายการ`,
         icon: 'success',
         timer: 1800,
         showConfirmButton: false,
@@ -37,9 +37,9 @@ export function importExcel(http: HttpClient, url: string, file: File, onSuccess
           '<ul style="text-align:left;max-height:16rem;overflow-y:auto">' +
           errors.map((e: any) => `<li>Row ${e.row}: ${e.message}</li>`).join('') +
           '</ul>';
-        AppSwal.fire({ title: 'Import failed', html, icon: 'error' });
+        AppSwal.fire({ title: 'นำเข้าไม่สำเร็จ', html, icon: 'error' });
       } else {
-        AppSwal.fire({ title: 'Error', text: err.error?.message || 'Import failed', icon: 'error' });
+        AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || 'นำเข้าไม่สำเร็จ', icon: 'error' });
       }
     },
   });

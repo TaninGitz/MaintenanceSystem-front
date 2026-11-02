@@ -1,46 +1,112 @@
 import { Component } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { IconComponent } from '../../shared/icon/icon.component';
+import { initials } from '../../shared/initials';
 import { NavLink, visibleNavLinks } from '../../shared/nav-links';
 
-// App shell: top bar + nav + <router-outlet> for feature pages. The nav is driven by
-// shared/nav-links.ts (NAV_GROUPS) — declare a feature there once and it appears here
-// automatically, permission-gated. Add pages as children in app.routes.ts.
+// App shell (mockup V2Board/V2Master): white rounded sidebar 216px on PC (lg+), collapsing
+// to a top bar + slide-in drawer below lg. The nav is driven by shared/nav-links.ts
+// (NAV_GROUPS) — declare a feature there once and it appears here, permission-gated.
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, IconComponent],
   template: `
-    <div class="min-h-screen bg-slate-100">
-      <header class="flex items-center justify-between bg-sky-800 px-6 py-3 text-white">
-        <span class="text-lg font-semibold">App</span>
-        <nav class="flex items-center gap-4 text-sm">
-          @for (link of links; track link.path) {
-            <a
-              [routerLink]="link.path"
-              routerLinkActive="font-semibold underline"
-              class="flex items-center gap-1.5 hover:underline"
-            >
-              <app-icon [name]="link.icon" class="h-4 w-4" />
-              {{ link.labelTh || link.label }}
-            </a>
-          }
-          <span class="text-sky-200">{{ auth.currentUser?.name }}</span>
-          <button class="rounded bg-sky-900 px-3 py-1 hover:bg-sky-950" (click)="logout()">Logout</button>
-        </nav>
-      </header>
-      <main class="mx-auto max-w-5xl p-6">
-        <router-outlet></router-outlet>
-      </main>
+    <ng-template #navPanel>
+      <div class="flex items-center gap-2.5 px-2 pb-5">
+        <span class="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] bg-primary text-white shadow-primary">
+          <app-icon name="wrench" class="h-[21px] w-[21px]" />
+        </span>
+        <span class="flex flex-col leading-tight">
+          <span class="font-bold">แจ้งซ่อม</span>
+          <span class="text-xs text-muted">Maintenance</span>
+        </span>
+      </div>
+
+      <nav class="flex flex-col gap-1">
+        @for (link of links; track link.path) {
+          <a
+            [routerLink]="link.path"
+            routerLinkActive="!bg-primary-tint !text-primary font-semibold"
+            class="flex h-[46px] items-center gap-2.5 rounded-[14px] px-3 text-[15px] text-muted transition-colors hover:bg-soft hover:text-primary"
+            (click)="menuOpen = false"
+          >
+            <app-icon [name]="link.icon" class="h-5 w-5" />
+            {{ link.labelTh || link.label }}
+          </a>
+        }
+      </nav>
+
+      <div class="mt-auto flex items-center gap-2.5 rounded-[18px] bg-soft p-2.5">
+        <span class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#FFE6D5] text-[13px] font-bold text-[#9A3D0B]">
+          {{ userInitials }}
+        </span>
+        <span class="flex min-w-0 flex-col leading-tight">
+          <span class="truncate text-sm font-semibold">{{ auth.currentUser?.name }}</span>
+          <span class="truncate text-xs text-muted">{{ auth.currentUser?.roles?.[0] }}</span>
+        </span>
+        <button
+          type="button"
+          class="ml-auto flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition hover:bg-white hover:text-danger"
+          title="ออกจากระบบ"
+          aria-label="ออกจากระบบ"
+          (click)="logout()"
+        >
+          <app-icon name="logout" class="h-[18px] w-[18px]" />
+        </button>
+      </div>
+    </ng-template>
+
+    <div class="flex min-h-screen gap-5 p-3 sm:p-5">
+      <!-- PC sidebar -->
+      <aside class="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[216px] shrink-0 flex-col rounded-[26px] bg-white px-3 py-5 shadow-card lg:flex">
+        <ng-container [ngTemplateOutlet]="navPanel" />
+      </aside>
+
+      <div class="flex min-w-0 flex-1 flex-col gap-4">
+        <!-- Small-screen top bar -->
+        <header class="flex items-center gap-3 rounded-[22px] bg-white px-3 py-2 shadow-card lg:hidden">
+          <button
+            type="button"
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-soft"
+            aria-label="เปิดเมนู"
+            (click)="menuOpen = true"
+          >
+            <app-icon name="menu" class="h-5 w-5" />
+          </button>
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
+            <app-icon name="wrench" class="h-[18px] w-[18px]" />
+          </span>
+          <span class="font-bold">แจ้งซ่อม</span>
+        </header>
+
+        <main class="min-w-0 flex-1">
+          <router-outlet></router-outlet>
+        </main>
+      </div>
     </div>
+
+    <!-- Small-screen drawer -->
+    @if (menuOpen) {
+      <div class="fixed inset-0 z-40 bg-ink/40 lg:hidden" (click)="menuOpen = false"></div>
+      <aside class="fixed inset-y-3 left-3 z-50 flex w-[240px] animate-fade-up flex-col rounded-[26px] bg-white px-3 py-5 shadow-card lg:hidden">
+        <ng-container [ngTemplateOutlet]="navPanel" />
+      </aside>
+    }
   `,
 })
 export class MainLayoutComponent {
   links: NavLink[];
+  menuOpen = false;
 
   constructor(public auth: AuthService, private router: Router) {
     this.links = visibleNavLinks(this.auth);
+  }
+
+  get userInitials(): string {
+    return initials(this.auth.currentUser?.name);
   }
 
   logout() {

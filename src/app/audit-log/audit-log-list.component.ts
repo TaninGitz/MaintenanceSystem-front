@@ -19,14 +19,13 @@ const ENTITY_TYPES = ['Example', 'Role', 'User'];
   standalone: true,
   imports: [FormsModule, DatePipe, PaginationComponent],
   template: `
-    <div class="overflow-hidden rounded-lg bg-white shadow">
-      <div class="accent-bar"></div>
+    <div class="card animate-fade-up">
       <div class="p-5">
-        <h2 class="mb-4 text-xl font-bold text-slate-800">ประวัติการเปลี่ยนแปลง (Audit Log)</h2>
+        <h2 class="mb-4 page-title text-2xl">ประวัติการเปลี่ยนแปลง (Audit Log)</h2>
 
         <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select
-            class="w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+            class="field text-sm"
             [(ngModel)]="entityType"
             name="entityType"
             (ngModelChange)="onFilterChange()"
@@ -38,18 +37,18 @@ const ENTITY_TYPES = ['Example', 'Role', 'User'];
           </select>
 
           <input
-            class="w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+            class="field text-sm"
             type="number"
-            placeholder="Entity ID"
+            placeholder="รหัสรายการ (ID)"
             [(ngModel)]="entityId"
             name="entityId"
             (ngModelChange)="onFilterChange()"
           />
 
           <input
-            class="w-full rounded border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+            class="field text-sm"
             type="number"
-            placeholder="Actor (User ID)"
+            placeholder="ผู้ทำรายการ (User ID)"
             [(ngModel)]="actorId"
             name="actorId"
             (ngModelChange)="onFilterChange()"
@@ -57,14 +56,14 @@ const ENTITY_TYPES = ['Example', 'Role', 'User'];
 
           <div class="flex gap-2">
             <input
-              class="w-1/2 rounded border border-slate-300 px-2 py-2 text-sm focus:border-sky-500 focus:outline-none"
+              class="field !w-auto min-w-0 flex-1 !px-2 text-sm"
               type="date"
               [(ngModel)]="dateFrom"
               name="dateFrom"
               (ngModelChange)="onFilterChange()"
             />
             <input
-              class="w-1/2 rounded border border-slate-300 px-2 py-2 text-sm focus:border-sky-500 focus:outline-none"
+              class="field !w-auto min-w-0 flex-1 !px-2 text-sm"
               type="date"
               [(ngModel)]="dateTo"
               name="dateTo"
@@ -74,28 +73,28 @@ const ENTITY_TYPES = ['Example', 'Role', 'User'];
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="border-b border-slate-200 text-slate-500">
-              <tr><th class="py-2">เวลา</th><th>ผู้ทำรายการ</th><th>ประเภท</th><th>Entity ID</th><th>Action</th><th>การเปลี่ยนแปลง</th></tr>
+          <table class="table-soft">
+            <thead>
+              <tr><th class="py-2">เวลา</th><th>ผู้ทำรายการ</th><th>ประเภท</th><th>รหัสรายการ</th><th>การกระทำ</th><th>การเปลี่ยนแปลง</th></tr>
             </thead>
             <tbody>
               @for (row of rows; track row.id) {
-                <tr class="border-b border-slate-100 align-top">
-                  <td class="py-2 whitespace-nowrap text-slate-500">{{ row.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+                <tr class="align-top">
+                  <td class="py-2 whitespace-nowrap text-muted">{{ row.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
                   <td class="whitespace-nowrap">{{ row.actorName || 'System' }}</td>
-                  <td class="text-slate-500">{{ row.entityType }}</td>
-                  <td class="text-slate-500">{{ row.entityId }}</td>
-                  <td class="text-slate-500">{{ row.action }}</td>
-                  <td class="text-slate-600">
+                  <td class="text-muted">{{ row.entityType }}</td>
+                  <td class="text-muted">{{ row.entityId }}</td>
+                  <td class="text-muted">{{ row.action }}</td>
+                  <td class="text-ink">
                     @for (line of changeLines(row); track line) {
                       <div>{{ line }}</div>
                     } @empty {
-                      <span class="text-slate-400">—</span>
+                      <span class="text-muted">—</span>
                     }
                   </td>
                 </tr>
               } @empty {
-                <tr><td colspan="6" class="py-6 text-center text-slate-400">ไม่มีข้อมูล</td></tr>
+                <tr><td colspan="6" class="py-6 text-center text-muted">ไม่มีข้อมูล</td></tr>
               }
             </tbody>
           </table>
@@ -150,7 +149,7 @@ export class AuditLogListComponent implements OnInit {
         this.total = res.total;
         this.totalPages = res.totalPages;
       },
-      error: (err) => AppSwal.fire({ title: 'Error', text: err.error?.message || 'โหลดประวัติไม่สำเร็จ', icon: 'error' }),
+      error: (err) => AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || 'โหลดประวัติไม่สำเร็จ', icon: 'error' }),
     });
   }
 

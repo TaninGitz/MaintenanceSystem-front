@@ -3,8 +3,11 @@ import Swal from 'sweetalert2';
 // Preset SweetAlert2 instance — import THIS instead of Swal directly so every alert
 // shares the same button colors/styling across the app.
 const AppSwal = Swal.mixin({
-  confirmButtonColor: '#0369a1',
-  cancelButtonColor: '#94a3b8',
+  // mockup tokens (styles.css @theme): primary / muted
+  confirmButtonColor: '#3056d3',
+  cancelButtonColor: '#6b7389',
+  confirmButtonText: 'ตกลง',
+  cancelButtonText: 'ยกเลิก',
   buttonsStyling: true,
 });
 

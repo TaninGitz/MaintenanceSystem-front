@@ -26,7 +26,7 @@ export const NAV_GROUPS: NavGroup[] = [
     key: 'main',
     label: 'เมนู',
     links: [
-      { path: '/app/example', label: 'Examples', icon: 'folder', showOnHome: true },
+      { path: '/app/example', label: 'Examples', labelTh: 'ตัวอย่าง', icon: 'folder', showOnHome: true },
       { path: '/app/audit-log', label: 'Audit Log', labelTh: 'ประวัติการเปลี่ยนแปลง', permission: 'audit.view', icon: 'history' },
     ],
   },
