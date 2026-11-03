@@ -2,10 +2,12 @@ import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DepartmentLineComponent } from './department-line.component';
 import { MachineListComponent } from './machine-list.component';
+import { ComponentTypeListComponent } from './component-type-list.component';
 
-type Tab = 'machines' | 'dept-line';
+type Tab = 'machines' | 'component-types' | 'dept-line';
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'machines', label: 'เครื่องจักร' },
+  { key: 'machines', label: 'เครื่องจักร & Component' },
+  { key: 'component-types', label: 'ประเภท Component' },
   { key: 'dept-line', label: 'ไลน์ / แผนก' },
 ];
 
@@ -15,7 +17,7 @@ const TABS: { key: Tab; label: string }[] = [
 @Component({
   selector: 'app-master-page',
   standalone: true,
-  imports: [DepartmentLineComponent, MachineListComponent],
+  imports: [DepartmentLineComponent, MachineListComponent, ComponentTypeListComponent],
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">Master data</h2>
@@ -35,6 +37,9 @@ const TABS: { key: Tab; label: string }[] = [
       @switch (tab) {
         @case ('machines') {
           <app-machine-list />
+        }
+        @case ('component-types') {
+          <app-component-type-list />
         }
         @case ('dept-line') {
           <app-department-line />

@@ -8,6 +8,7 @@ import { ModalComponent } from '../shared/modal/modal.component';
 import { departmentLabel, lineLabel, MasterRef } from '../shared/master-label';
 import { groupByLine } from '../shared/machine';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
+import { ComponentTreeComponent } from './component-tree.component';
 
 interface LineOpt extends MasterRef {
   id: number;
@@ -22,6 +23,7 @@ interface Machine {
   status: string; // use | inactive
   updatedAt: string;
   line: LineOpt;
+  componentCount: number; // active components
 }
 interface Form {
   id: number; // 0 = create
@@ -38,12 +40,14 @@ interface Form {
 @Component({
   selector: 'app-machine-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, ComponentTreeComponent],
   template: `
+    <!-- minmax(0,…): grid items default to min-width:auto and would push the page wider than a phone -->
+    <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(420px,520px)_minmax(0,1fr)]">
     <section class="card animate-fade-up p-5">
       <div class="mb-4 flex flex-wrap items-center gap-2">
         <input
-          class="field h-11 max-w-xs flex-1"
+          class="field h-11 min-w-[200px] flex-1"
           name="q"
           placeholder="ค้นหารหัส / ชื่อเครื่อง"
           aria-label="ค้นหาเครื่องจักร"
@@ -76,19 +80,24 @@ interface Form {
           <span class="text-xs font-bold tracking-wide text-muted uppercase">{{ lineText(g.line) }}</span>
         </div>
         @for (m of g.machines; track m.id) {
-          <div class="flex min-h-[56px] items-center gap-3 rounded-2xl px-3 py-2 hover:bg-soft" [class.opacity-60]="m.status !== 'use'">
-            <input type="checkbox" class="h-4 w-4 accent-primary" [attr.aria-label]="'เลือก ' + m.code" [checked]="selected.has(m.code)" (change)="toggle(m.code)" />
+          <div
+            class="flex min-h-[56px] cursor-pointer items-center gap-3 rounded-2xl px-3 py-2"
+            [class]="m.id === activeId ? 'bg-primary-tint' : 'hover:bg-soft'"
+            [class.opacity-60]="m.status !== 'use'"
+            (click)="activeId = m.id"
+          >
+            <input type="checkbox" class="h-4 w-4 accent-primary" [attr.aria-label]="'เลือก ' + m.code" [checked]="selected.has(m.code)" (click)="$event.stopPropagation()" (change)="toggle(m.code)" />
             <span class="flex min-w-0 flex-col">
-              <span class="font-mono font-semibold">{{ m.code }}</span>
-              <span class="truncate text-sm text-muted">{{ m.name }}{{ m.model ? ' · ' + m.model : '' }}</span>
+              <span class="font-mono font-semibold" [class.text-primary]="m.id === activeId">{{ m.code }}</span>
+              <span class="truncate text-sm text-muted">{{ m.name }}{{ m.model ? ' · ' + m.model : '' }} · {{ m.componentCount }} components</span>
             </span>
             @if (m.status !== 'use') {
               <span class="badge bg-neutral-tint text-neutral-ink">ปิดใช้งาน</span>
             }
             @if (canEdit) {
               <span class="ml-auto flex shrink-0 gap-3 text-sm font-semibold whitespace-nowrap">
-                <button class="cursor-pointer text-primary hover:underline" (click)="open(m)">แก้ไข</button>
-                <button class="cursor-pointer hover:underline" [class]="m.status === 'use' ? 'text-danger' : 'text-success'" (click)="toggleActive(m)">
+                <button class="cursor-pointer text-primary hover:underline" (click)="open(m); $event.stopPropagation()">แก้ไข</button>
+                <button class="cursor-pointer hover:underline" [class]="m.status === 'use' ? 'text-danger' : 'text-success'" (click)="toggleActive(m); $event.stopPropagation()">
                   {{ m.status === 'use' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
                 </button>
               </span>
@@ -99,6 +108,13 @@ interface Form {
         <p class="py-8 text-center text-muted">{{ q ? 'ไม่พบเครื่องจักรที่ค้นหา' : 'ยังไม่มีเครื่องจักร' }}</p>
       }
     </section>
+
+    @if (active; as m) {
+      <app-component-tree [machine]="m" [machines]="machines" (changed)="load()" />
+    } @else {
+      <section class="card p-8 text-center text-muted">เลือกเครื่องจักรเพื่อดู Component</section>
+    }
+    </div>
 
     <app-modal [open]="showModal" [title]="form.id ? 'แก้ไขเครื่องจักร' : 'เพิ่มเครื่องจักร'" (close)="showModal = false">
       <form class="space-y-3" (ngSubmit)="save()">
@@ -137,6 +153,7 @@ export class MachineListComponent implements OnInit {
   q = '';
   includeInactive = false;
   selected = new Set<string>(); // machine codes — survives reloads/filtering
+  activeId: number | null = null; // machine whose component tree is shown (B4b)
   showModal = false;
   form: Form = this.emptyForm();
   readonly lineText = lineLabel;
@@ -146,6 +163,10 @@ export class MachineListComponent implements OnInit {
 
   get canEdit() {
     return this.auth.hasPermission('master.manage');
+  }
+
+  get active(): Machine | undefined {
+    return this.machines.find((m) => m.id === this.activeId);
   }
 
   ngOnInit() {
