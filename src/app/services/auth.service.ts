@@ -2,6 +2,8 @@ import { Injectable } from '@angular/core';
 import { BehaviorSubject, Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import config from '../../config';
+import { LoginMethod } from '../shared/idle-countdown';
+import { writeLastActivity } from './activity-store';
 
 export interface CurrentUser {
   id: number;
@@ -11,6 +13,8 @@ export interface CurrentUser {
   roles: string[]; // exactly one role per user (spec §3) — roles[0]
   permissions: string[];
   mustChangePassword: boolean;
+  loginMethod: LoginMethod;
+  idleTimeoutMs: number; // auto-logout after this much inactivity (server decides, B2c)
 }
 
 interface AuthResponse {
@@ -18,6 +22,8 @@ interface AuthResponse {
   accessToken: string;
   user: { id: number; employeeCode: string; name: string; departmentId: number | null; roles: string[] };
   mustChangePassword: boolean;
+  loginMethod: LoginMethod;
+  idleTimeoutSec: number;
 }
 
 // The access token is a JWT; the permission list lives in its payload. We decode it
@@ -38,11 +44,14 @@ export class AuthService {
   // A single in-flight refresh shared by everyone (so a burst of 401s triggers ONE
   // /refresh, not one per request). See interceptor.
   private refreshInFlight$: Observable<boolean> | null = null;
+  /** When the server last (re)issued the session = last slide of the refresh expiry. */
+  sessionIssuedAt = 0;
 
   constructor(private http: HttpClient) {}
 
   private applySession(res: AuthResponse) {
     this.accessToken = res.accessToken;
+    this.sessionIssuedAt = Date.now();
     const { permissions } = decodeAccessToken(res.accessToken);
     this.currentUserSubject.next({
       id: res.user.id,
@@ -52,7 +61,14 @@ export class AuthService {
       roles: res.user.roles,
       permissions,
       mustChangePassword: res.mustChangePassword,
+      loginMethod: res.loginMethod,
+      idleTimeoutMs: res.idleTimeoutSec * 1000,
     });
+  }
+
+  private clearSession() {
+    this.accessToken = null;
+    this.currentUserSubject.next(null);
   }
 
   getAccessToken(): string | null {
@@ -70,7 +86,13 @@ export class AuthService {
   login(employeeCode: string, password: string): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>(config.apiServer + '/api/auth/login', { employeeCode, password }, { withCredentials: true })
-      .pipe(tap((res) => this.applySession(res)));
+      .pipe(
+        tap((res) => {
+          // Fresh login = fresh idle clock (else a previous user's stale stamp logs us out).
+          writeLastActivity(Date.now());
+          this.applySession(res);
+        })
+      );
   }
 
   changePassword(oldPassword: string, newPassword: string): Observable<AuthResponse> {
@@ -83,13 +105,13 @@ export class AuthService {
       .pipe(tap((res) => this.applySession(res)));
   }
 
+  // Clears the local session even if the call fails — on a shared line PC a network
+  // blip must not leave the previous person signed in. tap (not finalize): subscribers
+  // such as authGuard must already see currentUser === null when they get the result.
   logout(): Observable<unknown> {
-    return this.http.post(config.apiServer + '/api/auth/logout', {}, { withCredentials: true }).pipe(
-      tap(() => {
-        this.accessToken = null;
-        this.currentUserSubject.next(null);
-      })
-    );
+    return this.http
+      .post(config.apiServer + '/api/auth/logout', {}, { withCredentials: true })
+      .pipe(tap({ next: () => this.clearSession(), error: () => this.clearSession() }));
   }
 
   /** Silently obtain a new access token from the refresh cookie (on reload or 401). */
@@ -102,8 +124,7 @@ export class AuthService {
         tap((res) => this.applySession(res)),
         map(() => true),
         catchError(() => {
-          this.accessToken = null;
-          this.currentUserSubject.next(null);
+          this.clearSession();
           return of(false);
         }),
         tap(() => (this.refreshInFlight$ = null)),

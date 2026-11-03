@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
@@ -6,6 +6,8 @@ import { IconComponent } from '../../shared/icon/icon.component';
 import { initials } from '../../shared/initials';
 import { roleLabel } from '../../shared/roles';
 import { NavLink, visibleNavLinks } from '../../shared/nav-links';
+import { IdleService } from '../../services/idle.service';
+import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdown';
 
 // App shell (mockup V2Board/V2Master): white rounded sidebar 216px on PC (lg+), collapsing
 // to a top bar + slide-in drawer below lg. The nav is driven by shared/nav-links.ts
@@ -47,6 +49,11 @@ import { NavLink, visibleNavLinks } from '../../shared/nav-links';
         <span class="flex min-w-0 flex-col leading-tight">
           <span class="truncate text-sm font-semibold" [title]="auth.currentUser?.name ?? ''">{{ auth.currentUser?.name }}</span>
           <span class="truncate text-xs text-muted">{{ userRole }}</span>
+          @if (isCardSession) {
+            <span class="text-xs font-semibold text-warn-ink tabular-nums" title="ออกจากระบบอัตโนมัติเมื่อไม่มีการใช้งาน">
+              ออกใน {{ countdown }}
+            </span>
+          }
         </span>
         <button
           type="button"
@@ -81,7 +88,26 @@ import { NavLink, visibleNavLinks } from '../../shared/nav-links';
             <app-icon name="wrench" class="h-[18px] w-[18px]" />
           </span>
           <span class="font-bold">แจ้งซ่อม</span>
+          @if (isCardSession) {
+            <!-- spec §4.2: shared line PC — who is in + time left, always visible -->
+            <span class="badge ml-auto min-w-0 gap-1.5 bg-warn-tint text-warn-ink tabular-nums">
+              <span class="truncate">{{ auth.currentUser?.name }}</span>
+              <span>· {{ countdown }}</span>
+            </span>
+          }
         </header>
+
+        @if (showIdleWarning) {
+          <div
+            role="alert"
+            class="flex flex-wrap items-center gap-3 rounded-[22px] bg-warn-tint px-4 py-3 text-warn-ink shadow-card"
+          >
+            <span class="font-semibold">
+              ไม่มีการใช้งาน — จะออกจากระบบอัตโนมัติใน <span class="tabular-nums">{{ countdown }}</span>
+            </span>
+            <button type="button" class="btn-ghost ml-auto h-11" (click)="idle.touch()">ใช้งานต่อ</button>
+          </div>
+        }
 
         <main class="min-w-0 flex-1">
           <router-outlet></router-outlet>
@@ -98,12 +124,34 @@ import { NavLink, visibleNavLinks } from '../../shared/nav-links';
     }
   `,
 })
-export class MainLayoutComponent {
+export class MainLayoutComponent implements OnInit, OnDestroy {
   links: NavLink[];
   menuOpen = false;
 
-  constructor(public auth: AuthService, private router: Router) {
+  constructor(public auth: AuthService, public idle: IdleService, private router: Router) {
     this.links = visibleNavLinks(this.auth);
+  }
+
+  // The layout only renders while signed in, so it owns the idle timer's lifetime.
+  ngOnInit() {
+    this.idle.start();
+  }
+
+  ngOnDestroy() {
+    this.idle.stop();
+  }
+
+  get isCardSession(): boolean {
+    return this.auth.currentUser?.loginMethod === 'card';
+  }
+
+  get countdown(): string {
+    return formatCountdown(this.idle.remaining);
+  }
+
+  get showIdleWarning(): boolean {
+    const user = this.auth.currentUser;
+    return user?.loginMethod === 'password' && shouldShowCountdown('password', this.idle.remaining);
   }
 
   get userInitials(): string {
