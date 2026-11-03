@@ -84,15 +84,22 @@ export class AuthService {
   }
 
   login(employeeCode: string, password: string): Observable<AuthResponse> {
-    return this.http
-      .post<AuthResponse>(config.apiServer + '/api/auth/login', { employeeCode, password }, { withCredentials: true })
-      .pipe(
-        tap((res) => {
-          // Fresh login = fresh idle clock (else a previous user's stale stamp logs us out).
-          writeLastActivity(Date.now());
-          this.applySession(res);
-        })
-      );
+    return this.startSession('/api/auth/login', { employeeCode, password });
+  }
+
+  /** Tap-to-login (B2b) — cardNo is the 10 digits the reader typed. */
+  cardLogin(cardNo: string): Observable<AuthResponse> {
+    return this.startSession('/api/auth/card-login', { cardNo });
+  }
+
+  private startSession(path: string, body: object): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(config.apiServer + path, body, { withCredentials: true }).pipe(
+      tap((res) => {
+        // Fresh login = fresh idle clock (else a previous user's stale stamp logs us out).
+        writeLastActivity(Date.now());
+        this.applySession(res);
+      })
+    );
   }
 
   changePassword(oldPassword: string, newPassword: string): Observable<AuthResponse> {

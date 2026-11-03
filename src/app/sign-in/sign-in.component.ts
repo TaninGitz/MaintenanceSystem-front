@@ -1,14 +1,18 @@
-import { Component, OnDestroy } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { IconComponent } from '../shared/icon/icon.component';
 import AppSwal from '../shared/swal-theme';
+import { KeyStroke, appendKey, cardNoOf, isCardSwipe } from '../shared/card-swipe';
 
 // Mockup V2Login: card-tap panel (left) + employee-code/password panel (right), stacked on
-// small screens with the form first (phones have no card reader). The card side is visual
-// only until Backlog B2 (RFID login) wires it up.
+// small screens with the form first (phones have no card reader).
+// Card login (B2b): the USB reader "types" 10 digits + Enter. We listen to keystrokes on
+// the whole page and treat a burst as a card only by speed (shared/card-swipe) — so it
+// works even while a field has focus: the field is put back to what it held before the
+// burst and the Enter is swallowed so the password form doesn't submit.
 @Component({
   selector: 'app-sign-in',
   standalone: true,
@@ -39,11 +43,15 @@ import AppSwal from '../shared/swal-theme';
           </div>
           <h1 class="mt-2 text-[28px] font-bold lg:text-4xl">แตะบัตรพนักงาน</h1>
           <p class="text-muted lg:text-lg">วางบัตรที่เครื่องอ่านด้านขวาของหน้าจอ</p>
-          <span class="badge h-[38px] bg-neutral-tint px-4 text-[15px] text-neutral-ink">ยังไม่เปิดใช้งาน — ใช้รหัสพนักงานไปก่อน</span>
-          <p class="text-sm leading-relaxed text-muted">
-            เข้าด้วยบัตรทำงานประจำได้: แจ้งซ่อม · รับงาน · ยืนยันรับเครื่อง<br />
-            งานตั้งค่าและ Master data ต้องเข้าด้วยรหัสผ่าน
-          </p>
+          @if (cardLoading) {
+            <span class="badge h-[38px] bg-primary-tint px-4 text-[15px] text-primary">กำลังตรวจสอบบัตร...</span>
+          } @else {
+            <span class="badge h-[38px] gap-2 bg-success-tint px-4 text-[15px] text-success-ink">
+              <span class="h-2 w-2 rounded-full bg-success-dot"></span>
+              พร้อมอ่านบัตร
+            </span>
+          }
+          <p class="text-sm leading-relaxed text-muted">แตะบัตรได้เลย ไม่ต้องคลิกที่ช่องใด</p>
         </section>
 
         <form
@@ -83,17 +91,59 @@ import AppSwal from '../shared/swal-theme';
     </div>
   `,
 })
-export class SignInComponent implements OnDestroy {
+export class SignInComponent implements OnInit, OnDestroy {
   employeeCode = '';
   password = '';
   loading = false;
+  cardLoading = false;
   now = new Date();
   private clock = setInterval(() => (this.now = new Date()), 10_000);
+  private keys: KeyStroke[] = [];
+  private beforeBurst = { employeeCode: '', password: '' };
 
   constructor(private auth: AuthService, private router: Router) {}
 
+  ngOnInit() {
+    // Capture phase: we must see (and possibly swallow) the reader's Enter before the
+    // focused input turns it into a form submit.
+    document.addEventListener('keydown', this.onKeydown, true);
+  }
+
   ngOnDestroy() {
     clearInterval(this.clock);
+    document.removeEventListener('keydown', this.onKeydown, true);
+  }
+
+  private onKeydown = (e: KeyboardEvent) => {
+    this.keys = appendKey(this.keys, { key: e.key, t: e.timeStamp });
+    if (this.keys.length === 1) {
+      // First key of a new burst — remember the fields before the reader types into them.
+      this.beforeBurst = { employeeCode: this.employeeCode, password: this.password };
+    }
+    if (e.key !== 'Enter' || !isCardSwipe(this.keys)) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    const cardNo = cardNoOf(this.keys);
+    this.keys = [];
+    this.employeeCode = this.beforeBurst.employeeCode;
+    this.password = this.beforeBurst.password;
+    this.tapCard(cardNo);
+  };
+
+  private tapCard(cardNo: string) {
+    if (this.cardLoading || this.loading) return;
+    this.cardLoading = true;
+    this.auth.cardLogin(cardNo).subscribe({
+      next: () => {
+        this.cardLoading = false;
+        this.router.navigate(['/app']);
+      },
+      error: (err) => {
+        this.cardLoading = false;
+        this.fail('แตะบัตรไม่สำเร็จ', err);
+      },
+    });
   }
 
   submit() {
@@ -105,8 +155,12 @@ export class SignInComponent implements OnDestroy {
       },
       error: (err) => {
         this.loading = false;
-        AppSwal.fire({ title: 'เข้าสู่ระบบไม่สำเร็จ', text: err.error?.message || err.error?.error || 'กรุณาลองใหม่อีกครั้ง', icon: 'error' });
+        this.fail('เข้าสู่ระบบไม่สำเร็จ', err);
       },
     });
+  }
+
+  private fail(title: string, err: { error?: { message?: string; error?: string } }) {
+    AppSwal.fire({ title, text: err.error?.message || err.error?.error || 'กรุณาลองใหม่อีกครั้ง', icon: 'error' });
   }
 }
