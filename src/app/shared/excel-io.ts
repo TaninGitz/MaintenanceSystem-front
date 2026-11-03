@@ -7,8 +7,8 @@ import AppSwal from './swal-theme';
 //   - GET  <url>          → streams an .xlsx blob
 //   - POST <url> (field name "file") → { created, updated } on success, or 400 with
 //     { message, errors: [{ row, message }] } for all-or-nothing validation failures
-// NOTE: the reference ExampleController.importExcel returns { result: { imported } } and reads
-// field name "fileExcel" — align the backend to this contract (or tweak here) before wiring.
+// NOTE: the API's utils/excelHelper.readExcelUploadRows is unwired yet (first use: B5 holidays /
+// B12 users) — implement those endpoints to this contract (field "file") or tweak here.
 
 export function exportExcel(http: HttpClient, url: string, filenameBase: string) {
   http.get(url, { responseType: 'blob' }).subscribe({

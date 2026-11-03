@@ -4,7 +4,7 @@ import { HomeRedirectComponent } from './home-redirect/home-redirect.component';
 import { SignInComponent } from './sign-in/sign-in.component';
 import { ChangePasswordComponent } from './change-password/change-password.component';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
-import { ExampleListComponent } from './example/example-list.component';
+import { HomeComponent } from './home/home.component';
 import { AuditLogListComponent } from './audit-log/audit-log-list.component';
 import { NotFoundComponent } from './not-found/not-found.component';
 
@@ -18,8 +18,10 @@ export const routes: Routes = [
     component: MainLayoutComponent,
     canActivate: [authGuard],
     children: [
-      { path: '', redirectTo: 'example', pathMatch: 'full' },
-      { path: 'example', component: ExampleListComponent },
+      { path: '', redirectTo: 'home', pathMatch: 'full' },
+      { path: 'home', component: HomeComponent },
+      // Lazy: setup screens used by a few people shouldn't weigh on the line tablets' first load.
+      { path: 'master', loadComponent: () => import('./master/master-page.component').then((m) => m.MasterPageComponent) },
       { path: 'audit-log', component: AuditLogListComponent },
     ],
   },

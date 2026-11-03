@@ -11,4 +11,12 @@ const AppSwal = Swal.mixin({
   buttonsStyling: true,
 });
 
+// Confirm dialog for destructive actions (ลบ): red confirm button — mockup token danger.
+export const DangerSwal = AppSwal.mixin({
+  icon: 'warning',
+  showCancelButton: true,
+  confirmButtonColor: '#b3261e',
+  confirmButtonText: 'ลบ',
+});
+
 export default AppSwal;
