@@ -16,7 +16,8 @@ export const authGuard: CanActivateFn = (route, state) => {
   const decide = () => {
     const user = authService.currentUser;
     if (!user) {
-      router.navigate(['/sign-in']);
+      // Come back here after signing in (QR scan → sign-in → that machine, B4a).
+      router.navigate(['/sign-in'], { queryParams: { returnUrl: state.url } });
       return false;
     }
     if (user.mustChangePassword && state.url !== '/change-password') {

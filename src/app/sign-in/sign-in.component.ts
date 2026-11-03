@@ -1,11 +1,12 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { IconComponent } from '../shared/icon/icon.component';
 import AppSwal from '../shared/swal-theme';
 import { KeyStroke, appendKey, cardNoOf, isCardSwipe } from '../shared/card-swipe';
+import { safeReturnUrl } from '../shared/return-url';
 
 // Mockup V2Login: card-tap panel (left) + employee-code/password panel (right), stacked on
 // small screens with the form first (phones have no card reader).
@@ -101,7 +102,7 @@ export class SignInComponent implements OnInit, OnDestroy {
   private keys: KeyStroke[] = [];
   private beforeBurst = { employeeCode: '', password: '' };
 
-  constructor(private auth: AuthService, private router: Router) {}
+  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute) {}
 
   ngOnInit() {
     // Capture phase: we must see (and possibly swallow) the reader's Enter before the
@@ -137,7 +138,7 @@ export class SignInComponent implements OnInit, OnDestroy {
     this.auth.cardLogin(cardNo).subscribe({
       next: () => {
         this.cardLoading = false;
-        this.router.navigate(['/app']);
+        this.goBack();
       },
       error: (err) => {
         this.cardLoading = false;
@@ -151,13 +152,18 @@ export class SignInComponent implements OnInit, OnDestroy {
     this.auth.login(this.employeeCode, this.password).subscribe({
       next: () => {
         this.loading = false;
-        this.router.navigate(['/app']); // authGuard redirects to /change-password if required
+        this.goBack(); // authGuard redirects to /change-password if required
       },
       error: (err) => {
         this.loading = false;
         this.fail('เข้าสู่ระบบไม่สำเร็จ', err);
       },
     });
+  }
+
+  // Back to where the guard sent us from (e.g. a scanned machine QR), else /app.
+  private goBack() {
+    this.router.navigateByUrl(safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')));
   }
 
   private fail(title: string, err: { error?: { message?: string; error?: string } }) {

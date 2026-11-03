@@ -12,6 +12,14 @@ export const routes: Routes = [
   { path: '', component: HomeRedirectComponent },
   { path: 'sign-in', component: SignInComponent },
   { path: 'change-password', component: ChangePasswordComponent, canActivate: [authGuard] },
+  // Machine QR (B4a): the printed URL stays short and stable; the app page may move.
+  { path: 'r/:code', redirectTo: 'app/m/:code' },
+  // QR labels — outside the app shell so only the labels print. Lazy (qrcode lib).
+  {
+    path: 'print/qr',
+    canActivate: [authGuard],
+    loadComponent: () => import('./master/qr-print.component').then((m) => m.QrPrintComponent),
+  },
   {
     // Everything under /app requires a session (authGuard). Add feature pages as children.
     path: 'app',
@@ -22,6 +30,7 @@ export const routes: Routes = [
       { path: 'home', component: HomeComponent },
       // Lazy: setup screens used by a few people shouldn't weigh on the line tablets' first load.
       { path: 'master', loadComponent: () => import('./master/master-page.component').then((m) => m.MasterPageComponent) },
+      { path: 'm/:code', loadComponent: () => import('./master/machine-landing.component').then((m) => m.MachineLandingComponent) },
       { path: 'audit-log', component: AuditLogListComponent },
     ],
   },

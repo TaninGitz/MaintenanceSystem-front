@@ -1,22 +1,59 @@
 import { Component } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DepartmentLineComponent } from './department-line.component';
+import { MachineListComponent } from './machine-list.component';
 
-// Master data shell (mockup V2Master): page title + tab bar. Only "ไลน์ / แผนก" exists
-// yet (B3); เครื่องจักร & Component / Failure code / อะไหล่ tabs arrive with B4+.
+type Tab = 'machines' | 'dept-line';
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'machines', label: 'เครื่องจักร' },
+  { key: 'dept-line', label: 'ไลน์ / แผนก' },
+];
+
+// Master data shell (mockup V2Master): page title + tab bar. The tab lives in ?tab= so
+// "back" from the QR print page returns to the same tab. Component / Failure code tabs
+// arrive with B4b / B4c.
 @Component({
   selector: 'app-master-page',
   standalone: true,
-  imports: [DepartmentLineComponent],
+  imports: [DepartmentLineComponent, MachineListComponent],
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">Master data</h2>
       <nav class="flex animate-fade-up gap-1 overflow-x-auto rounded-full bg-white p-1.5 shadow-card sm:self-start" aria-label="หมวด Master data">
-        <span class="flex h-10 items-center rounded-full bg-ink px-5 text-sm font-semibold whitespace-nowrap text-white" aria-current="page">
-          ไลน์ / แผนก
-        </span>
+        @for (t of tabs; track t.key) {
+          <button
+            type="button"
+            class="flex h-10 cursor-pointer items-center rounded-full px-5 text-sm font-semibold whitespace-nowrap transition"
+            [class]="t.key === tab ? 'bg-ink text-white' : 'text-ink hover:bg-soft'"
+            [attr.aria-current]="t.key === tab ? 'page' : null"
+            (click)="select(t.key)"
+          >
+            {{ t.label }}
+          </button>
+        }
       </nav>
-      <app-department-line />
+      @switch (tab) {
+        @case ('machines') {
+          <app-machine-list />
+        }
+        @case ('dept-line') {
+          <app-department-line />
+        }
+      }
     </div>
   `,
 })
-export class MasterPageComponent {}
+export class MasterPageComponent {
+  readonly tabs = TABS;
+  tab: Tab;
+
+  constructor(private route: ActivatedRoute, private router: Router) {
+    const q = this.route.snapshot.queryParamMap.get('tab');
+    this.tab = TABS.some((t) => t.key === q) ? (q as Tab) : 'machines';
+  }
+
+  select(tab: Tab) {
+    this.tab = tab;
+    this.router.navigate([], { queryParams: { tab }, replaceUrl: true });
+  }
+}

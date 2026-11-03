@@ -1,0 +1,237 @@
+import { Component, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { Router } from '@angular/router';
+import config from '../../config';
+import { AuthService } from '../services/auth.service';
+import { ModalComponent } from '../shared/modal/modal.component';
+import { departmentLabel, lineLabel, MasterRef } from '../shared/master-label';
+import { groupByLine } from '../shared/machine';
+import AppSwal, { DangerSwal } from '../shared/swal-theme';
+
+interface LineOpt extends MasterRef {
+  id: number;
+  department: MasterRef;
+}
+interface Machine {
+  id: number;
+  code: string;
+  name: string;
+  model: string | null;
+  lineId: number;
+  status: string; // use | inactive
+  updatedAt: string;
+  line: LineOpt;
+}
+interface Form {
+  id: number; // 0 = create
+  code: string;
+  name: string;
+  model: string;
+  lineId: number | null;
+  updatedAt: string | null;
+}
+
+// Master data › เครื่องจักร (B4a, mockup V2Master left list). Machines grouped by line,
+// search, show deactivated, select → print QR labels. No delete — deactivate (spec §5.1).
+// Writes need master.manage; the API enforces it, the buttons just hide.
+@Component({
+  selector: 'app-machine-list',
+  standalone: true,
+  imports: [FormsModule, ModalComponent],
+  template: `
+    <section class="card animate-fade-up p-5">
+      <div class="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          class="field h-11 max-w-xs flex-1"
+          name="q"
+          placeholder="ค้นหารหัส / ชื่อเครื่อง"
+          aria-label="ค้นหาเครื่องจักร"
+          [(ngModel)]="q"
+          (ngModelChange)="load()"
+        />
+        <label class="flex h-11 cursor-pointer items-center gap-2 px-2 text-sm">
+          <input type="checkbox" class="h-4 w-4 accent-primary" [(ngModel)]="includeInactive" (ngModelChange)="load()" />
+          แสดงที่ปิดใช้งาน
+        </label>
+        <span class="ml-auto flex flex-wrap gap-2">
+          <button class="btn-ghost h-11 text-sm" [disabled]="!selected.size" (click)="printQr()">
+            พิมพ์ QR{{ selected.size ? ' (' + selected.size + ')' : '' }}
+          </button>
+          @if (canEdit) {
+            <button class="btn-primary h-11 text-sm" (click)="open()">+ เพิ่มเครื่องจักร</button>
+          }
+        </span>
+      </div>
+
+      @for (g of groups; track g.line.id) {
+        <div class="mt-3 mb-1 flex items-center gap-2 px-1">
+          <input
+            type="checkbox"
+            class="h-4 w-4 accent-primary"
+            [attr.aria-label]="'เลือกทั้งไลน์ ' + g.line.code"
+            [checked]="allSelected(g.machines)"
+            (change)="toggleAll(g.machines)"
+          />
+          <span class="text-xs font-bold tracking-wide text-muted uppercase">{{ lineText(g.line) }}</span>
+        </div>
+        @for (m of g.machines; track m.id) {
+          <div class="flex min-h-[56px] items-center gap-3 rounded-2xl px-3 py-2 hover:bg-soft" [class.opacity-60]="m.status !== 'use'">
+            <input type="checkbox" class="h-4 w-4 accent-primary" [attr.aria-label]="'เลือก ' + m.code" [checked]="selected.has(m.code)" (change)="toggle(m.code)" />
+            <span class="flex min-w-0 flex-col">
+              <span class="font-mono font-semibold">{{ m.code }}</span>
+              <span class="truncate text-sm text-muted">{{ m.name }}{{ m.model ? ' · ' + m.model : '' }}</span>
+            </span>
+            @if (m.status !== 'use') {
+              <span class="badge bg-neutral-tint text-neutral-ink">ปิดใช้งาน</span>
+            }
+            @if (canEdit) {
+              <span class="ml-auto flex shrink-0 gap-3 text-sm font-semibold whitespace-nowrap">
+                <button class="cursor-pointer text-primary hover:underline" (click)="open(m)">แก้ไข</button>
+                <button class="cursor-pointer hover:underline" [class]="m.status === 'use' ? 'text-danger' : 'text-success'" (click)="toggleActive(m)">
+                  {{ m.status === 'use' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
+                </button>
+              </span>
+            }
+          </div>
+        }
+      } @empty {
+        <p class="py-8 text-center text-muted">{{ q ? 'ไม่พบเครื่องจักรที่ค้นหา' : 'ยังไม่มีเครื่องจักร' }}</p>
+      }
+    </section>
+
+    <app-modal [open]="showModal" [title]="form.id ? 'แก้ไขเครื่องจักร' : 'เพิ่มเครื่องจักร'" (close)="showModal = false">
+      <form class="space-y-3" (ngSubmit)="save()">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">รหัสเครื่อง (พิมพ์ลง QR)</span>
+          <input class="field font-mono" name="code" placeholder="เช่น M-PRESS-03" maxlength="20" [(ngModel)]="form.code" />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">ชื่อเครื่อง</span>
+          <input class="field" name="name" placeholder="เช่น Press 200T #3" maxlength="100" [(ngModel)]="form.name" />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">รุ่น <span class="font-normal text-muted">(ไม่บังคับ)</span></span>
+          <input class="field" name="model" placeholder="เช่น Press 200T" maxlength="100" [(ngModel)]="form.model" />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">ไลน์</span>
+          <select class="field" name="lineId" [(ngModel)]="form.lineId">
+            @for (l of lines; track l.id) {
+              <option [ngValue]="l.id">{{ lineText(l) }} ({{ deptText(l.department) }})</option>
+            }
+          </select>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" class="btn-ghost" (click)="showModal = false">ยกเลิก</button>
+          <button type="submit" class="btn-primary">บันทึก</button>
+        </div>
+      </form>
+    </app-modal>
+  `,
+})
+export class MachineListComponent implements OnInit {
+  machines: Machine[] = [];
+  groups: { line: MasterRef & { id: number }; machines: Machine[] }[] = [];
+  lines: LineOpt[] = [];
+  q = '';
+  includeInactive = false;
+  selected = new Set<string>(); // machine codes — survives reloads/filtering
+  showModal = false;
+  form: Form = this.emptyForm();
+  readonly lineText = lineLabel;
+  readonly deptText = departmentLabel;
+
+  constructor(private http: HttpClient, private auth: AuthService, private router: Router) {}
+
+  get canEdit() {
+    return this.auth.hasPermission('master.manage');
+  }
+
+  ngOnInit() {
+    this.load();
+    this.http.get<{ results: LineOpt[] }>(config.apiServer + '/api/line/list').subscribe({
+      next: (res) => (this.lines = res.results),
+      error: (err) => this.error(err, 'โหลดไลน์ไม่สำเร็จ'),
+    });
+  }
+
+  private emptyForm(): Form {
+    return { id: 0, code: '', name: '', model: '', lineId: null, updatedAt: null };
+  }
+
+  load() {
+    const params: Record<string, string> = {};
+    if (this.q.trim()) params['q'] = this.q.trim();
+    if (this.includeInactive) params['includeInactive'] = '1';
+    this.http.get<{ results: Machine[] }>(config.apiServer + '/api/machine/list', { params }).subscribe({
+      next: (res) => {
+        this.machines = res.results;
+        this.groups = groupByLine(res.results);
+      },
+      error: (err) => this.error(err, 'โหลดข้อมูลไม่สำเร็จ'),
+    });
+  }
+
+  toggle(code: string) {
+    if (this.selected.has(code)) this.selected.delete(code);
+    else this.selected.add(code);
+  }
+
+  allSelected(ms: Machine[]) {
+    return ms.length > 0 && ms.every((m) => this.selected.has(m.code));
+  }
+
+  toggleAll(ms: Machine[]) {
+    const select = !this.allSelected(ms);
+    for (const m of ms) {
+      if (select) this.selected.add(m.code);
+      else this.selected.delete(m.code);
+    }
+  }
+
+  printQr() {
+    this.router.navigate(['/print/qr'], { queryParams: { codes: [...this.selected].join(',') } });
+  }
+
+  open(m?: Machine) {
+    this.form = m
+      ? { id: m.id, code: m.code, name: m.name, model: m.model ?? '', lineId: m.lineId, updatedAt: m.updatedAt }
+      : { ...this.emptyForm(), lineId: this.lines[0]?.id ?? null };
+    this.showModal = true;
+  }
+
+  save() {
+    const req$ = this.form.id
+      ? this.http.put(config.apiServer + '/api/machine/update', this.form)
+      : this.http.post(config.apiServer + '/api/machine/create', this.form);
+    req$.subscribe({
+      next: () => {
+        this.showModal = false;
+        AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1200, showConfirmButton: false });
+        this.load();
+      },
+      error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
+    });
+  }
+
+  async toggleActive(m: Machine) {
+    const deactivate = m.status === 'use';
+    const r = deactivate
+      ? await DangerSwal.fire({
+          title: `ปิดใช้งาน ${m.code}?`,
+          text: 'เครื่องจะไม่แสดงให้เลือกตอนแจ้งซ่อม แต่ประวัติงานซ่อมยังอยู่ครบ',
+          confirmButtonText: 'ปิดใช้งาน',
+        })
+      : await AppSwal.fire({ title: `เปิดใช้งาน ${m.code}?`, icon: 'question', showCancelButton: true, confirmButtonText: 'เปิดใช้งาน' });
+    if (!r.isConfirmed) return;
+    this.http.put(config.apiServer + '/api/machine/status', { id: m.id, active: !deactivate }).subscribe({
+      next: () => this.load(),
+      error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
+    });
+  }
+
+  private error(err: { error?: { message?: string; error?: string } }, fallback: string) {
+    AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || err.error?.error || fallback, icon: 'error' });
+  }
+}

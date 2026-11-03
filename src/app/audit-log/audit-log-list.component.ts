@@ -9,7 +9,7 @@ import AppSwal from '../shared/swal-theme';
 
 // Every entityType you log against — a fixed enum-like set, kept flat here rather than fetched.
 // Add your own resource names here as you wire logAudit(...) into new controllers.
-const ENTITY_TYPES = ['Department', 'Line', 'Role', 'User'];
+const ENTITY_TYPES = ['Department', 'Line', 'Machine', 'Role', 'User'];
 
 // Audit trail viewer — one global filterable, read-only page (not a per-row "history" link
 // scattered across every master CRUD page, which would multiply scope). The one place to look
