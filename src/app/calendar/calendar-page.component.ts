@@ -57,10 +57,15 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
             <div class="mt-1 grid grid-cols-7 gap-1">
               @for (d of week; track $index) {
                 @if (d && dayMap[d]; as st) {
-                  <div
-                    class="flex min-h-[64px] flex-col rounded-xl p-1.5 text-left text-xs sm:min-h-[76px]"
+                  <!-- click (calendar.company) → add a holiday on that day / edit the holiday -->
+                  <button
+                    type="button"
+                    class="flex min-h-[64px] w-full flex-col items-start rounded-xl p-1.5 text-left text-xs transition sm:min-h-[76px] enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/40"
                     [class]="st.reason === 'holiday' ? 'bg-danger-tint text-danger' : st.reason === 'weekly' ? 'bg-neutral-tint text-neutral-ink' : 'bg-soft'"
                     [attr.title]="dayTitle(st)"
+                    [attr.aria-label]="d + ' ' + dayTitle(st)"
+                    [disabled]="!canEdit"
+                    (click)="openDay(d, st)"
                   >
                     <span class="text-sm font-bold">{{ +d.slice(8) }}</span>
                     @if (st.reason === 'holiday') {
@@ -68,7 +73,7 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
                     } @else if (st.reason === 'weekly') {
                       <span class="mt-0.5 leading-tight">หยุด</span>
                     }
-                  </div>
+                  </button>
                 } @else {
                   <div></div>
                 }
@@ -207,7 +212,13 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
           <span class="text-sm font-semibold">ชื่อวันหยุด</span>
           <input class="field" name="name" maxlength="100" placeholder="เช่น วันสงกรานต์" [(ngModel)]="holidayForm.name" />
         </label>
-        <div class="flex justify-end gap-2 pt-2">
+        @if (dayNote) {
+          <p class="rounded-2xl bg-soft px-4 py-2 text-sm text-muted">{{ dayNote }}</p>
+        }
+        <div class="flex items-center justify-end gap-2 pt-2">
+          @if (holidayForm.id) {
+            <button type="button" class="mr-auto cursor-pointer text-sm font-semibold text-danger hover:underline" (click)="removeHolidayById(holidayForm.id)">ลบวันหยุด</button>
+          }
           <button type="button" class="btn-ghost" (click)="holidayModal = false">ยกเลิก</button>
           <button type="submit" class="btn-primary">บันทึก</button>
         </div>
@@ -268,6 +279,7 @@ export class CalendarPageComponent implements OnInit {
   lineForm = { id: 0, lineId: null as number | null, days: new Set<number>() };
   holidayModal = false;
   holidayForm = { id: 0, date: '', name: '', updatedAt: null as string | null };
+  dayNote = '';
   importModal = false;
   preview: PreviewRow[] = [];
   private importFile: File | null = null;
@@ -432,11 +444,25 @@ export class CalendarPageComponent implements OnInit {
     });
   }
 
-  openHoliday(h?: Holiday) {
+  openHoliday(h?: Holiday, date?: string) {
     this.holidayForm = h
       ? { id: h.id, date: h.date, name: h.name, updatedAt: h.updatedAt }
-      : { id: 0, date: `${this.year}-${String(this.month).padStart(2, '0')}-01`, name: '', updatedAt: null };
+      : { id: 0, date: date ?? `${this.year}-${String(this.month).padStart(2, '0')}-01`, name: '', updatedAt: null };
+    this.dayNote = '';
     this.holidayModal = true;
+  }
+
+  // Click on a day cell: edit its company holiday, or add one on that date. Weekly off is a
+  // per-weekday rule (right panel) and per-day OT is P2 — just say so.
+  openDay(date: string, st: Day) {
+    const h = st.reason === 'holiday' ? this.holidays.find((x) => x.date === date) : undefined;
+    this.openHoliday(h, date);
+    if (st.reason === 'weekly') this.dayNote = 'วันนี้เป็นวันหยุดประจำสัปดาห์อยู่แล้ว (ตั้งที่แผง "วันหยุดประจำสัปดาห์") — เพิ่มเป็นวันหยุดบริษัทได้ถ้าต้องการให้แสดงชื่อ';
+  }
+
+  removeHolidayById(id: number) {
+    const h = this.holidays.find((x) => x.id === id);
+    if (h) this.removeHoliday(h);
   }
 
   saveHoliday() {
@@ -456,7 +482,10 @@ export class CalendarPageComponent implements OnInit {
     const r = await DangerSwal.fire({ title: `ลบวันหยุด ${this.shortDate(h.date)}?`, text: `${h.name} — วันนั้นจะกลับไปเป็นวันทำงาน (หรือวันหยุดประจำสัปดาห์)` });
     if (!r.isConfirmed) return;
     this.http.delete(config.apiServer + '/api/calendar/holiday/' + h.id).subscribe({
-      next: () => this.saved(),
+      next: () => {
+        this.holidayModal = false;
+        this.saved();
+      },
       error: (err) => this.error(err, 'ลบไม่สำเร็จ'),
     });
   }
