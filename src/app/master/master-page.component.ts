@@ -3,21 +3,22 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { DepartmentLineComponent } from './department-line.component';
 import { MachineListComponent } from './machine-list.component';
 import { ComponentTypeListComponent } from './component-type-list.component';
+import { FailureCodeListComponent } from './failure-code-list.component';
 
-type Tab = 'machines' | 'component-types' | 'dept-line';
+type Tab = 'machines' | 'component-types' | 'failure-codes' | 'dept-line';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'machines', label: 'เครื่องจักร & Component' },
   { key: 'component-types', label: 'ประเภท Component' },
+  { key: 'failure-codes', label: 'Failure code' },
   { key: 'dept-line', label: 'ไลน์ / แผนก' },
 ];
 
 // Master data shell (mockup V2Master): page title + tab bar. The tab lives in ?tab= so
-// "back" from the QR print page returns to the same tab. Component / Failure code tabs
-// arrive with B4b / B4c.
+// "back" from the QR print page returns to the same tab.
 @Component({
   selector: 'app-master-page',
   standalone: true,
-  imports: [DepartmentLineComponent, MachineListComponent, ComponentTypeListComponent],
+  imports: [DepartmentLineComponent, MachineListComponent, ComponentTypeListComponent, FailureCodeListComponent],
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">Master data</h2>
@@ -40,6 +41,9 @@ const TABS: { key: Tab; label: string }[] = [
         }
         @case ('component-types') {
           <app-component-type-list />
+        }
+        @case ('failure-codes') {
+          <app-failure-code-list />
         }
         @case ('dept-line') {
           <app-department-line />
