@@ -1,0 +1,84 @@
+// Repair request display helpers (B6b). Rules (who may do what) come from the API's
+// allowedActions — this file only labels and formats. Times shown/entered in Asia/Bangkok.
+import { TreeNode, treeRows } from './component-tree';
+
+export const IMPACTS = [
+  { key: 'LINE_STOP', label: 'เครื่องหยุด (Line stop)', hint: 'ไลน์หยุดผลิต — นับเป็น Downtime' },
+  { key: 'ABNORMAL', label: 'เดินได้แต่ผิดปกติ', hint: 'ยังผลิตได้' },
+  { key: 'QUALITY', label: 'กระทบคุณภาพ', hint: 'ชิ้นงานเสีย / ไม่ได้สเปก' },
+] as const;
+
+export function impactLabel(key: string): string {
+  return IMPACTS.find((i) => i.key === key)?.label ?? key;
+}
+
+export const PRIORITY_OPTIONS = [
+  { key: 'URGENT', label: 'ด่วน' },
+  { key: 'HIGH', label: 'สูง' },
+  { key: 'NORMAL', label: 'ปกติ' },
+];
+
+export const ACTION_LABELS: Record<string, string> = {
+  claim: 'รับงาน',
+  assign: 'มอบหมายช่าง',
+  start: 'เริ่มซ่อม',
+  hold: 'รออะไหล่ / ผู้รับเหมา',
+  resume: 'ซ่อมต่อ',
+  done: 'ซ่อมเสร็จ',
+  confirm: 'ยืนยันรับเครื่อง',
+  rework: 'ตีกลับ',
+  cancel: 'ยกเลิกใบแจ้ง',
+  editDone: 'แก้ข้อมูลซ่อม',
+  priority: 'ปรับ Priority',
+};
+
+export function minutesLabel(min: number | null | undefined): string {
+  if (min == null) return '—';
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (!h) return `${m} นาที`;
+  return m ? `${h} ชม. ${m} นาที` : `${h} ชม.`;
+}
+
+const BKK_MS = 7 * 3600 * 1000;
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// <input type="datetime-local"> value in Bangkok time, independent of the device timezone.
+export function toLocalInput(d: Date): string {
+  return new Date(d.getTime() + BKK_MS).toISOString().slice(0, 16);
+}
+
+export function fromLocalInput(v: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null;
+  const t = Date.parse(`${v}:00+07:00`);
+  return Number.isNaN(t) ? null : new Date(t).toISOString();
+}
+
+export function showDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const l = new Date(new Date(iso).getTime() + BKK_MS);
+  return `${pad(l.getUTCDate())}/${pad(l.getUTCMonth() + 1)}/${l.getUTCFullYear()} ${pad(l.getUTCHours())}:${pad(l.getUTCMinutes())}`;
+}
+
+export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {
+  const scale = Math.min(1, max / Math.max(width, height));
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+export interface ComponentNode extends TreeNode {
+  componentTypeId: number | null;
+}
+
+// Active components as "parent › child" labels, depth-first (same order as the tree view).
+export function componentPaths(nodes: ComponentNode[]): { id: number; label: string; componentTypeId: number | null }[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const path = (n: ComponentNode): string => {
+    const p = n.parentId != null ? byId.get(n.parentId) : undefined;
+    return p ? `${path(p)} › ${n.name}` : n.name;
+  };
+  return treeRows(nodes, { collapsed: new Set(), showInactive: false }).map((r) => ({
+    id: r.node.id,
+    label: path(r.node),
+    componentTypeId: r.node.componentTypeId,
+  }));
+}

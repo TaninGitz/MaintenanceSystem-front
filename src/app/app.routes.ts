@@ -30,6 +30,9 @@ export const routes: Routes = [
       // Lazy: setup screens used by a few people shouldn't weigh on the line tablets' first load.
       { path: 'master', loadComponent: () => import('./master/master-page.component').then((m) => m.MasterPageComponent) },
       { path: 'm/:code', loadComponent: () => import('./master/machine-landing.component').then((m) => m.MachineLandingComponent) },
+      { path: 'repairs', loadComponent: () => import('./repair/repair-list.component').then((m) => m.RepairListComponent) },
+      { path: 'repairs/new', loadComponent: () => import('./repair/repair-new.component').then((m) => m.RepairNewComponent) },
+      { path: 'repairs/:id', loadComponent: () => import('./repair/repair-detail.component').then((m) => m.RepairDetailComponent) },
       { path: 'calendar', loadComponent: () => import('./calendar/calendar-page.component').then((m) => m.CalendarPageComponent) },
       { path: 'audit-log', loadComponent: () => import('./audit-log/audit-log-list.component').then((m) => m.AuditLogListComponent) },
     ],

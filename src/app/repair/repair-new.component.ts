@@ -1,0 +1,283 @@
+import { Component, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import config from '../../config';
+import AppSwal from '../shared/swal-theme';
+import { SearchableSelectComponent, SearchableOption } from '../shared/searchable-select/searchable-select.component';
+import { lineLabel } from '../shared/master-label';
+import { repairStatusBadge } from '../shared/status-badge';
+import { ComponentNode, IMPACTS, componentPaths, fromLocalInput, toLocalInput } from '../shared/repair';
+import { MAX_PHOTOS, photosForm } from './photo-compress';
+
+interface Machine { id: number; code: string; name: string; line: { code: string; name: string; status: string } }
+interface Code { id: number; code: string; name: string }
+interface OpenReq { id: number; code: string; status: string; impact: string; symptomOther: string | null; symptomCode: { name: string } | null }
+
+const OTHER = -1; // "อื่นๆ" in the symptom select
+
+// แจ้งซ่อม (B6b, spec §6.3) — basic form; the tablet/phone-optimised version is B8.
+// ?machine=<code> preselects the machine (from the QR landing page).
+@Component({
+  selector: 'app-repair-new',
+  standalone: true,
+  imports: [FormsModule, RouterLink, SearchableSelectComponent],
+  template: `
+    <div class="mx-auto flex max-w-2xl flex-col gap-4">
+      <div class="flex animate-fade-up items-center gap-3">
+        <a routerLink="/app/repairs" class="btn-ghost h-10 w-10 p-0" aria-label="กลับ">‹</a>
+        <h2 class="page-title">แจ้งซ่อม</h2>
+      </div>
+
+      <form class="card animate-fade-up space-y-5 p-5" (ngSubmit)="submit()">
+        <div class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">เครื่องจักร <span class="text-danger">*</span></span>
+          @if (machine) {
+            <div class="flex items-center gap-3 rounded-2xl bg-soft px-4 py-3">
+              <span class="min-w-0 flex-1">
+                <span class="font-mono font-bold">{{ machine.code }}</span> · {{ machine.name }}
+                <span class="block text-sm text-muted">{{ lineText }}</span>
+              </span>
+              <button type="button" class="cursor-pointer text-sm font-semibold text-primary hover:underline" (click)="clearMachine()">เปลี่ยน</button>
+            </div>
+          } @else {
+            <app-searchable-select [options]="machineOptions" [value]="null" placeholder="พิมพ์รหัส / ชื่อเครื่อง" (valueChange)="pickMachine($event)" />
+          }
+        </div>
+
+        <fieldset>
+          <legend class="mb-1.5 text-sm font-semibold">ผลกระทบ <span class="text-danger">*</span></legend>
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3">
+            @for (i of impacts; track i.key) {
+              <label
+                class="flex cursor-pointer flex-col rounded-2xl border-2 px-4 py-3 transition"
+                [class]="impact === i.key ? (i.key === 'LINE_STOP' ? 'border-danger bg-danger-tint' : 'border-primary bg-primary-tint') : 'border-line hover:bg-soft'"
+              >
+                <input type="radio" class="sr-only" name="impact" [value]="i.key" [(ngModel)]="impact" />
+                <span class="font-semibold" [class.text-danger]="i.key === 'LINE_STOP'">{{ i.label }}</span>
+                <span class="text-xs text-muted">{{ i.hint }}</span>
+              </label>
+            }
+          </div>
+        </fieldset>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">เวลาเครื่องหยุด / เริ่มผิดปกติ <span class="text-danger">*</span> <span class="font-normal text-muted">(ย้อนได้ไม่เกิน 12 ชม.)</span></span>
+          <input class="field" type="datetime-local" name="stoppedAt" [(ngModel)]="stoppedAt" [max]="nowInput" />
+        </label>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">จุดที่เสีย <span class="font-normal text-muted">(ไม่บังคับ — ไม่แน่ใจก็เว้นไว้)</span></span>
+          <select class="field" name="component" [(ngModel)]="componentId" (ngModelChange)="loadSymptoms()" [disabled]="!machine">
+            <option [ngValue]="null">— ไม่ระบุ —</option>
+            @for (c of components; track c.id) {
+              <option [ngValue]="c.id">{{ c.label }}</option>
+            }
+          </select>
+        </label>
+
+        <div class="flex flex-col gap-1.5">
+          <label class="text-sm font-semibold" for="symptom">อาการ <span class="text-danger">*</span></label>
+          <select id="symptom" class="field" name="symptom" [(ngModel)]="symptomId">
+            <option [ngValue]="null" disabled>— เลือกอาการ —</option>
+            @for (s of symptoms; track s.id) {
+              <option [ngValue]="s.id">{{ s.name }}</option>
+            }
+            <option [ngValue]="OTHER">อื่นๆ (พิมพ์เอง)</option>
+          </select>
+          @if (symptomId === OTHER) {
+            <input class="field" name="symptomOther" maxlength="200" placeholder="อธิบายอาการสั้นๆ" [(ngModel)]="symptomOther" />
+          }
+        </div>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">รายละเอียด</span>
+          <textarea class="field min-h-[90px] py-3" name="detail" maxlength="1000" [(ngModel)]="detail"></textarea>
+        </label>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">รูป <span class="font-normal text-muted">(ไม่เกิน {{ maxPhotos }} รูป)</span></span>
+          <div class="flex flex-wrap gap-2">
+            @for (p of previews; track p; let i = $index) {
+              <div class="relative h-20 w-20 overflow-hidden rounded-xl bg-soft">
+                <img [src]="p" alt="" class="h-full w-full object-cover" />
+                <button type="button" class="absolute top-1 right-1 h-6 w-6 cursor-pointer rounded-full bg-ink/70 text-xs text-white" [attr.aria-label]="'ลบรูป ' + (i + 1)" (click)="removePhoto(i)">✕</button>
+              </div>
+            }
+            @if (photos.length < maxPhotos) {
+              <label class="flex h-20 w-20 cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-line text-2xl text-muted hover:bg-soft">
+                +
+                <input type="file" class="hidden" accept="image/*" multiple (change)="addPhotos($event)" />
+              </label>
+            }
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <a routerLink="/app/repairs" class="btn-ghost">ยกเลิก</a>
+          <button type="submit" class="btn-primary" [disabled]="saving">{{ saving ? 'กำลังส่ง...' : 'ส่งใบแจ้งซ่อม' }}</button>
+        </div>
+      </form>
+    </div>
+  `,
+})
+export class RepairNewComponent implements OnInit {
+  readonly impacts = IMPACTS;
+  readonly OTHER = OTHER;
+  readonly maxPhotos = MAX_PHOTOS;
+  machines: Machine[] = [];
+  machine: Machine | null = null;
+  components: { id: number; label: string; componentTypeId: number | null }[] = [];
+  symptoms: Code[] = [];
+  impact: string | null = null;
+  stoppedAt = toLocalInput(new Date());
+  nowInput = toLocalInput(new Date());
+  componentId: number | null = null;
+  symptomId: number | null = null;
+  symptomOther = '';
+  detail = '';
+  photos: File[] = [];
+  previews: string[] = [];
+  saving = false;
+
+  constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router) {}
+
+  get machineOptions(): SearchableOption[] {
+    return this.machines.map((m) => ({ id: m.id, label: `${m.code} · ${m.name}`, sublabel: lineLabel(m.line) }));
+  }
+  get lineText() {
+    return lineLabel(this.machine?.line);
+  }
+
+  ngOnInit() {
+    this.http.get<{ results: Machine[] }>(config.apiServer + '/api/machine/list').subscribe({
+      next: (res) => {
+        this.machines = res.results;
+        const code = this.route.snapshot.queryParamMap.get('machine');
+        const m = code ? this.machines.find((x) => x.code === code) : undefined;
+        if (m) this.pickMachine(m.id);
+      },
+      error: (err) => this.error(err, 'โหลดรายการเครื่องไม่สำเร็จ'),
+    });
+    this.loadSymptoms();
+  }
+
+  pickMachine(id: number) {
+    this.machine = this.machines.find((m) => m.id === id) ?? null;
+    this.componentId = null;
+    this.components = [];
+    if (!this.machine) return;
+    this.http.get<{ results: ComponentNode[] }>(config.apiServer + '/api/component/list', { params: { machineId: String(id) } }).subscribe({
+      next: (res) => (this.components = componentPaths(res.results)),
+      error: (err) => this.error(err, 'โหลด Component ไม่สำเร็จ'),
+    });
+    this.loadSymptoms();
+  }
+
+  clearMachine() {
+    this.machine = null;
+    this.components = [];
+    this.componentId = null;
+    this.loadSymptoms();
+  }
+
+  // general symptoms + those bound to the picked component's type (B4c pickOptions)
+  loadSymptoms() {
+    const typeId = this.components.find((c) => c.id === this.componentId)?.componentTypeId;
+    const params: Record<string, string> = { pick: '1', group: 'SYMPTOM' };
+    if (typeId) params['componentTypeId'] = String(typeId);
+    this.http.get<{ results: Code[] }>(config.apiServer + '/api/failure-code/list', { params }).subscribe({
+      next: (res) => {
+        this.symptoms = res.results;
+        if (this.symptomId !== OTHER && !this.symptoms.some((s) => s.id === this.symptomId)) this.symptomId = null;
+      },
+      error: (err) => this.error(err, 'โหลดรายการอาการไม่สำเร็จ'),
+    });
+  }
+
+  addPhotos(ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/'));
+    input.value = '';
+    for (const f of files.slice(0, MAX_PHOTOS - this.photos.length)) {
+      this.photos.push(f);
+      this.previews.push(URL.createObjectURL(f));
+    }
+  }
+
+  removePhoto(i: number) {
+    URL.revokeObjectURL(this.previews[i]);
+    this.photos.splice(i, 1);
+    this.previews.splice(i, 1);
+  }
+
+  async submit(confirmDuplicate = false) {
+    const stoppedAt = fromLocalInput(this.stoppedAt);
+    const missing = !this.machine ? 'กรุณาเลือกเครื่องจักร' : !this.impact ? 'กรุณาเลือกผลกระทบ' : !stoppedAt ? 'กรุณาระบุเวลาเครื่องหยุด' : this.symptomId == null || (this.symptomId === OTHER && !this.symptomOther.trim()) ? 'กรุณาเลือกอาการ หรือพิมพ์ในช่องอื่นๆ' : '';
+    if (missing) {
+      AppSwal.fire({ title: missing, icon: 'warning' });
+      return;
+    }
+    const body = {
+      machineId: this.machine!.id,
+      impact: this.impact,
+      stoppedAt,
+      symptomCodeId: this.symptomId === OTHER ? null : this.symptomId,
+      symptomOther: this.symptomId === OTHER ? this.symptomOther : null,
+      reportedComponentId: this.componentId,
+      detail: this.detail,
+      confirmDuplicate,
+    };
+    this.saving = true;
+    try {
+      const res = await firstValueFrom(this.http.post<{ result: { id: number; code: string } }>(config.apiServer + '/api/repair/create', body));
+      let photoNote = '';
+      if (this.photos.length) {
+        try {
+          await firstValueFrom(this.http.post(`${config.apiServer}/api/repair/${res.result.id}/attachment?stage=REPORT`, await photosForm(this.photos)));
+        } catch (e: any) {
+          photoNote = ` (แต่แนบรูปไม่สำเร็จ: ${e?.error?.message || e?.message || 'ลองแนบใหม่ที่หน้ารายละเอียด'})`;
+        }
+      }
+      await AppSwal.fire({ title: `ส่งใบแจ้งซ่อมแล้ว ${res.result.code}`, text: photoNote || undefined, icon: photoNote ? 'warning' : 'success', timer: photoNote ? undefined : 1600, showConfirmButton: !!photoNote });
+      this.router.navigate(['/app/repairs', res.result.id]);
+    } catch (err: any) {
+      this.saving = false;
+      const open: OpenReq[] = err.error?.openRequests ?? [];
+      if (err.status === 409 && err.error?.error === 'DUPLICATE_OPEN') {
+        const r = await AppSwal.fire({
+          title: 'เครื่องนี้มีใบแจ้งซ่อมค้างอยู่',
+          html: this.openList(open) + '<p style="margin-top:.75rem">ถ้าเป็นอาการเดียวกัน ไม่ต้องแจ้งซ้ำ</p>',
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonText: 'เป็นอาการใหม่ แจ้งเพิ่ม',
+          cancelButtonText: 'ไม่แจ้ง',
+        });
+        if (r.isConfirmed) await this.submit(true);
+        return;
+      }
+      if (err.error?.error === 'LINE_STOP_OPEN') {
+        AppSwal.fire({ title: 'แจ้ง Line stop ซ้ำไม่ได้', html: `<p>${err.error.message}</p>` + this.openList(open), icon: 'error' });
+        return;
+      }
+      this.error(err, 'ส่งใบแจ้งซ่อมไม่สำเร็จ');
+    }
+  }
+
+  // Thai text from the API is escaped before going into the popup's HTML.
+  private openList(open: OpenReq[]) {
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    return (
+      '<ul style="text-align:left;margin-top:.5rem">' +
+      open
+        .map((o) => `<li><a href="app/repairs/${o.id}" target="_blank" style="font-weight:600">${esc(o.code)}</a> · ${esc(repairStatusBadge(o.status).label)} · ${esc(o.symptomCode?.name || o.symptomOther || '')}</li>`)
+        .join('') +
+      '</ul>'
+    );
+  }
+
+  private error(err: { error?: { message?: string; error?: string } }, fallback: string) {
+    AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || err.error?.error || fallback, icon: 'error' });
+  }
+}
