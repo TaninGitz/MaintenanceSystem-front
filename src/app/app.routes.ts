@@ -5,7 +5,6 @@ import { SignInComponent } from './sign-in/sign-in.component';
 import { ChangePasswordComponent } from './change-password/change-password.component';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
 import { HomeComponent } from './home/home.component';
-import { AuditLogListComponent } from './audit-log/audit-log-list.component';
 import { NotFoundComponent } from './not-found/not-found.component';
 
 export const routes: Routes = [
@@ -31,7 +30,8 @@ export const routes: Routes = [
       // Lazy: setup screens used by a few people shouldn't weigh on the line tablets' first load.
       { path: 'master', loadComponent: () => import('./master/master-page.component').then((m) => m.MasterPageComponent) },
       { path: 'm/:code', loadComponent: () => import('./master/machine-landing.component').then((m) => m.MachineLandingComponent) },
-      { path: 'audit-log', component: AuditLogListComponent },
+      { path: 'calendar', loadComponent: () => import('./calendar/calendar-page.component').then((m) => m.CalendarPageComponent) },
+      { path: 'audit-log', loadComponent: () => import('./audit-log/audit-log-list.component').then((m) => m.AuditLogListComponent) },
     ],
   },
   { path: '404', component: NotFoundComponent },
