@@ -11,6 +11,7 @@ import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
 import { ACTION_LABELS, ComponentNode, PRIORITY_OPTIONS, componentPaths, impactLabel, minutesLabel, showDateTime } from '../shared/repair';
 import { MAX_PHOTOS, photosForm } from './photo-compress';
 import { formatDMY } from '../shared/date-format';
+import { DayReason, deductedLabel } from '../shared/calendar-day';
 
 interface Ref { id: number; name: string; employeeCode?: string }
 interface Code { id: number; code: string; name: string; status?: string }
@@ -50,7 +51,7 @@ interface Detail {
   actualComponent: { name: string } | null;
   statusLogs: { id: number; fromStatus: string | null; toStatus: string; at: string; note: string | null; actor: Ref | null }[];
   attachments: { id: number; stage: string }[];
-  downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: string; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
+  downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
   allowedActions: string[];
 }
 
@@ -172,7 +173,7 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
                   <p class="mt-3 text-sm font-semibold">หักออก</p>
                   @for (x of d.deducted; track x.date) {
                     <p class="flex justify-between border-t border-line py-1.5 text-sm">
-                      <span>{{ dmy(x.date) }} · {{ x.reason === 'holiday' ? x.name : 'วันหยุดประจำสัปดาห์' }}</span>
+                      <span>{{ dmy(x.date) }} · {{ deductedLabel(x) }}</span>
                       <span class="text-muted">−{{ minutes(x.minutes) }}</span>
                     </p>
                   }
@@ -344,6 +345,7 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   impact = impactLabel;
   when = showDateTime;
   dmy = formatDMY;
+  deductedLabel = deductedLabel;
   minutes = minutesLabel;
 
   ngOnInit() {

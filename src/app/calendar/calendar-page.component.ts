@@ -8,18 +8,20 @@ import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { exportExcel } from '../shared/excel-io';
 import { lineLabel } from '../shared/master-label';
 import { THAI_MONTHS, WEEKDAYS, monthGrid, shiftMonth, weekdaysLabel } from '../shared/month-grid';
-import { shortDayMonth } from '../shared/date-format';
+import { formatDMY, shortDayMonth } from '../shared/date-format';
 import { DateInputComponent } from '../shared/date-input/date-input.component';
+import { CalendarDay as Day, DayBase, ExceptionKind, dayShort, dayTitle, dayTone, exceptionOption, normalOf } from '../shared/calendar-day';
 
-interface Day { date: string; off: boolean; reason: 'holiday' | 'weekly' | null; name: string | null }
 interface LineRef { id: number; code: string; name: string; status: string }
 interface Weekly { id: number; year: number; lineId: number | null; weekdays: number[]; line: LineRef | null }
 interface Holiday { id: number; date: string; name: string; updatedAt: string }
 interface PreviewRow { row: number; date: string | null; name: string; status: 'new' | 'exists' | 'error'; message?: string }
 
 // ปฏิทินวันทำงาน (B5, spec §5.4 / screen 12). Month view of one line (or the factory default)
-// + the year's weekly-off settings and company holidays. Edit = calendar.company (ADMIN);
-// SUP (calendar.line) views only until line exceptions arrive (P2). Rules: API utils/workCalendar.
+// + the year's weekly-off settings and company holidays. Factory view: click a day = company
+// holiday (calendar.company, ADMIN). Line view: click a day = that line's exception (B5b, OT /
+// line-only off) where the API says canEdit (SUP today onward, ADMIN past too). Rules: API
+// utils/workCalendar; labels/colours: shared/calendar-day.
 @Component({
   selector: 'app-calendar-page',
   standalone: true,
@@ -44,6 +46,9 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
             </select>
           </div>
 
+          @if (canEditLine && !lineId) {
+            <p class="mb-3 rounded-2xl bg-soft px-4 py-2 text-sm text-muted">เลือกไลน์ด้านบนเพื่อตั้งวันทำงานพิเศษ (OT) / วันหยุดเฉพาะไลน์</p>
+          }
           @if (!weeklySet) {
             <p class="mb-3 rounded-2xl bg-warn-tint px-4 py-2 text-sm text-warn-ink">
               ปี {{ year }} ยังไม่ได้ตั้งวันหยุดประจำสัปดาห์ — ตอนนี้ระบบนับทุกวันเป็นวันทำงาน (ยกเว้นวันหยุดบริษัท)
@@ -59,21 +64,22 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
             <div class="mt-1 grid grid-cols-7 gap-1">
               @for (d of week; track $index) {
                 @if (d && dayMap[d]; as st) {
-                  <!-- click (calendar.company) → add a holiday on that day / edit the holiday -->
+                  <!-- factory view: click (calendar.company) → company holiday · line view: click (canEdit) → line exception -->
                   <button
                     type="button"
                     class="flex min-h-[64px] w-full flex-col items-start rounded-xl p-1.5 text-left text-xs transition sm:min-h-[76px] enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/40"
-                    [class]="st.reason === 'holiday' ? 'bg-danger-tint text-danger' : st.reason === 'weekly' ? 'bg-neutral-tint text-neutral-ink' : 'bg-soft'"
+                    [class]="dayTone(st)"
                     [attr.title]="dayTitle(st)"
                     [attr.aria-label]="d + ' ' + dayTitle(st)"
-                    [disabled]="!canEdit"
+                    [disabled]="!cellEditable(st)"
                     (click)="openDay(d, st)"
                   >
                     <span class="text-sm font-bold">{{ +d.slice(8) }}</span>
-                    @if (st.reason === 'holiday') {
-                      <span class="mt-0.5 line-clamp-2 leading-tight">{{ st.name }}</span>
-                    } @else if (st.reason === 'weekly') {
-                      <span class="mt-0.5 leading-tight">หยุด</span>
+                    @if (dayShort(st)) {
+                      <span class="mt-0.5 leading-tight" [class.line-clamp-2]="st.reason === 'holiday'" [class.font-bold]="!!st.base">{{ dayShort(st) }}</span>
+                    }
+                    @if (st.base) {
+                      <span class="line-clamp-1 leading-tight opacity-80">{{ st.name }}</span>
                     }
                   </button>
                 } @else {
@@ -86,6 +92,7 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-soft ring-1 ring-line"></span>วันทำงาน (24 ชม.)</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-neutral-tint"></span>วันหยุดประจำสัปดาห์</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-danger-tint"></span>วันหยุดบริษัท</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-hold-tint"></span>ข้อยกเว้นรายไลน์ (OT / หยุดเฉพาะไลน์)</span>
           </div>
         </section>
 
@@ -227,6 +234,36 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
       </form>
     </app-modal>
 
+    <app-modal [open]="exModal" [title]="exTitle" (close)="exModal = false">
+      @if (exDay; as st) {
+        <form class="space-y-3" (ngSubmit)="saveException()">
+          <div class="rounded-2xl bg-soft px-4 py-2 text-sm">
+            <p><span class="text-muted">ปกติวันนี้:</span> {{ dayTitle(exNormal!) }}</p>
+            @if (st.base) {
+              <p><span class="text-muted">ตอนนี้:</span> {{ dayTitle(st) }}</p>
+            }
+          </div>
+          <p class="text-sm font-semibold">
+            {{ exKind === 'WORK' ? 'ทำงานพิเศษ (OT) — ไม่หักวันนี้ออกจาก Downtime' : 'หยุดเฉพาะไลน์ — หักวันนี้ออกจาก Downtime' }}
+          </p>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-semibold">เหตุผล</span>
+            <input class="field" name="reason" maxlength="200" [placeholder]="exKind === 'WORK' ? 'เช่น OT เร่งงานลูกค้า' : 'เช่น ซ่อมใหญ่ / ไม่มีแผนผลิต'" [(ngModel)]="exReason" />
+          </label>
+          @if (st.date < today) {
+            <p class="rounded-2xl bg-warn-tint px-4 py-2 text-sm text-warn-ink">วันที่ผ่านมาแล้ว — Downtime ของใบซ่อมไลน์นี้ที่คร่อมวันนี้จะถูกคำนวณใหม่</p>
+          }
+          <div class="flex items-center justify-end gap-2 pt-2">
+            @if (st.base) {
+              <button type="button" class="mr-auto cursor-pointer text-sm font-semibold text-danger hover:underline" (click)="removeException()">กลับเป็นปกติ</button>
+            }
+            <button type="button" class="btn-ghost" (click)="exModal = false">ยกเลิก</button>
+            <button type="submit" class="btn-primary" [disabled]="!exReason.trim()">บันทึก</button>
+          </div>
+        </form>
+      }
+    </app-modal>
+
     <app-modal [open]="importModal" title="ตรวจสอบก่อนนำเข้า" (close)="importModal = false">
       <p class="mb-2 text-sm text-muted">
         ใหม่ {{ count('new') }} · มีอยู่แล้ว (ข้าม) {{ count('exists') }} · ผิด {{ count('error') }}
@@ -282,22 +319,42 @@ export class CalendarPageComponent implements OnInit {
   holidayModal = false;
   holidayForm = { id: 0, date: '', name: '', updatedAt: null as string | null };
   dayNote = '';
+  exModal = false;
+  exDay: Day | null = null;
+  exNormal: DayBase | null = null;
+  exKind: ExceptionKind = 'OFF';
+  exReason = '';
   importModal = false;
   preview: PreviewRow[] = [];
   private importFile: File | null = null;
   private loadedYear = 0;
 
   label = weekdaysLabel;
+  readonly today: string; // 'YYYY-MM-DD' Bangkok
+  dayTone = dayTone;
+  dayTitle = dayTitle;
+  dayShort = dayShort;
 
   constructor(private http: HttpClient, private auth: AuthService) {
     // Today in Bangkok (the calendar's timezone), independent of the device setting.
-    const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString();
-    this.year = +today.slice(0, 4);
-    this.month = +today.slice(5, 7);
+    this.today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    this.year = +this.today.slice(0, 4);
+    this.month = +this.today.slice(5, 7);
   }
 
   get canEdit() {
     return this.auth.hasPermission('calendar.company');
+  }
+  get canEditLine() {
+    return this.auth.hasPermission('calendar.line');
+  }
+  // Line view: the server's per-day canEdit · factory view: company holidays (ADMIN).
+  cellEditable(st: Day) {
+    return this.lineId ? !!st.canEdit : this.canEdit;
+  }
+  get exTitle() {
+    const line = this.lines.find((l) => l.id === this.lineId) ?? null;
+    return `${this.lineText(line)} · ${formatDMY(this.exDay?.date)}`;
   }
   get monthName() {
     return THAI_MONTHS[this.month - 1];
@@ -325,9 +382,6 @@ export class CalendarPageComponent implements OnInit {
     return lineLabel(l);
   }
   shortDate = shortDayMonth; // "5 Dec" (user 2026-11-20: English abbreviations)
-  dayTitle(d: Day) {
-    return d.reason === 'holiday' ? `วันหยุดบริษัท: ${d.name}` : d.reason === 'weekly' ? 'วันหยุดประจำสัปดาห์' : 'วันทำงาน';
-  }
   count(status: PreviewRow['status']) {
     return this.preview.filter((r) => r.status === status).length;
   }
@@ -452,9 +506,17 @@ export class CalendarPageComponent implements OnInit {
     this.holidayModal = true;
   }
 
-  // Click on a day cell: edit its company holiday, or add one on that date. Weekly off is a
-  // per-weekday rule (right panel) and per-day OT is P2 — just say so.
+  // Click on a day cell. Line view → that line's exception. Factory view → edit its company
+  // holiday, or add one on that date (weekly off is a per-weekday rule — right panel).
   openDay(date: string, st: Day) {
+    if (this.lineId) {
+      this.exDay = st;
+      this.exNormal = normalOf(st);
+      this.exKind = exceptionOption(st);
+      this.exReason = st.base ? (st.name ?? '') : '';
+      this.exModal = true;
+      return;
+    }
     const h = st.reason === 'holiday' ? this.holidays.find((x) => x.date === date) : undefined;
     this.openHoliday(h, date);
     if (st.reason === 'weekly') this.dayNote = 'วันนี้เป็นวันหยุดประจำสัปดาห์อยู่แล้ว (ตั้งที่แผง "วันหยุดประจำสัปดาห์") — เพิ่มเป็นวันหยุดบริษัทได้ถ้าต้องการให้แสดงชื่อ';
@@ -491,6 +553,33 @@ export class CalendarPageComponent implements OnInit {
         this.saved();
       },
       error: (err) => this.error(err, 'ลบไม่สำเร็จ'),
+    });
+  }
+
+  saveException() {
+    if (!this.exDay || !this.lineId || !this.exReason.trim()) return;
+    const body = { lineId: this.lineId, date: this.exDay.date, kind: this.exKind, reason: this.exReason };
+    this.http.put(config.apiServer + '/api/calendar/line-exception', body).subscribe({
+      next: () => {
+        this.exModal = false;
+        this.saved();
+      },
+      error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
+    });
+  }
+
+  async removeException() {
+    const st = this.exDay;
+    if (!st || !this.lineId) return;
+    const r = await DangerSwal.fire({ title: `กลับเป็นปกติ ${this.shortDate(st.date)}?`, text: `วันนั้นจะเป็น "${dayTitle(normalOf(st))}" ตามปฏิทินปกติ`, confirmButtonText: 'กลับเป็นปกติ' });
+    if (!r.isConfirmed) return;
+    const params = { lineId: String(this.lineId), date: st.date };
+    this.http.delete(config.apiServer + '/api/calendar/line-exception', { params }).subscribe({
+      next: () => {
+        this.exModal = false;
+        this.saved();
+      },
+      error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
     });
   }
 
