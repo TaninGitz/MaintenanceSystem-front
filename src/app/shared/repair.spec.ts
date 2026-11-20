@@ -34,8 +34,9 @@ describe('Bangkok time for inputs / display (device timezone ignored)', () => {
     expect(fromLocalInput('')).toBeNull();
     expect(fromLocalInput('garbage')).toBeNull();
   });
-  it('display DD/MM/YYYY HH:mm', () => {
-    expect(showDateTime('2026-11-20T15:30:00Z')).toBe('20/11/2026 22:30');
+  it('display DD/MMM/YYYY HH:mm (user 2026-11-20)', () => {
+    expect(showDateTime('2026-11-20T15:30:00Z')).toBe('20/Nov/2026 22:30');
+    expect(showDateTime('2026-12-31T17:05:00Z')).toBe('01/Jan/2027 00:05'); // Bangkok day
     expect(showDateTime(null)).toBe('—');
   });
 });

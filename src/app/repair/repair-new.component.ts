@@ -10,6 +10,8 @@ import { lineLabel } from '../shared/master-label';
 import { repairStatusBadge } from '../shared/status-badge';
 import { ComponentNode, IMPACTS, componentPaths, fromLocalInput, toLocalInput } from '../shared/repair';
 import { MAX_PHOTOS, photosForm } from './photo-compress';
+import { parseHHmm } from '../shared/date-format';
+import { DateInputComponent } from '../shared/date-input/date-input.component';
 
 interface Machine { id: number; code: string; name: string; line: { code: string; name: string; status: string } }
 interface Code { id: number; code: string; name: string }
@@ -22,7 +24,7 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
 @Component({
   selector: 'app-repair-new',
   standalone: true,
-  imports: [FormsModule, RouterLink, SearchableSelectComponent],
+  imports: [FormsModule, RouterLink, SearchableSelectComponent, DateInputComponent],
   template: `
     <div class="mx-auto flex max-w-2xl flex-col gap-4">
       <div class="flex animate-fade-up items-center gap-3">
@@ -62,10 +64,23 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
           </div>
         </fieldset>
 
-        <label class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">เวลาเครื่องหยุด / เริ่มผิดปกติ <span class="text-danger">*</span> <span class="font-normal text-muted">(ย้อนได้ไม่เกิน 12 ชม.)</span></span>
-          <input class="field" type="datetime-local" name="stoppedAt" [(ngModel)]="stoppedAt" [max]="nowInput" />
-        </label>
+          <!-- DD/MMM/YYYY + 24-hour HH:mm whatever the device locale (user 2026-11-20) -->
+          <div class="grid grid-cols-[minmax(0,1fr)_110px] items-start gap-2">
+            <app-date-input label="วันที่เครื่องหยุด" [value]="stoppedDate" (valueChange)="stoppedDate = $event" />
+            <input
+              class="field text-center font-mono"
+              name="stoppedTime"
+              inputmode="numeric"
+              placeholder="HH:mm"
+              maxlength="5"
+              aria-label="เวลาเครื่องหยุด (24 ชม.)"
+              [class.!border-danger]="stoppedTime && !timeOk"
+              [(ngModel)]="stoppedTime"
+            />
+          </div>
+        </div>
 
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">จุดที่เสีย <span class="font-normal text-muted">(ไม่บังคับ — ไม่แน่ใจก็เว้นไว้)</span></span>
@@ -131,8 +146,10 @@ export class RepairNewComponent implements OnInit {
   components: { id: number; label: string; componentTypeId: number | null }[] = [];
   symptoms: Code[] = [];
   impact: string | null = null;
-  stoppedAt = toLocalInput(new Date());
-  nowInput = toLocalInput(new Date());
+  // Bangkok "now" split into the date field (YYYY-MM-DD) and the 24-hour time field
+  private readonly nowLocal = toLocalInput(new Date());
+  stoppedDate: string | null = this.nowLocal.slice(0, 10);
+  stoppedTime = this.nowLocal.slice(11, 16);
   componentId: number | null = null;
   symptomId: number | null = null;
   symptomOther = '';
@@ -145,6 +162,9 @@ export class RepairNewComponent implements OnInit {
 
   get machineOptions(): SearchableOption[] {
     return this.machines.map((m) => ({ id: m.id, label: `${m.code} · ${m.name}`, sublabel: lineLabel(m.line) }));
+  }
+  get timeOk() {
+    return !!parseHHmm(this.stoppedTime);
   }
   get lineText() {
     return lineLabel(this.machine?.line);
@@ -213,8 +233,9 @@ export class RepairNewComponent implements OnInit {
   }
 
   async submit(confirmDuplicate = false) {
-    const stoppedAt = fromLocalInput(this.stoppedAt);
-    const missing = !this.machine ? 'กรุณาเลือกเครื่องจักร' : !this.impact ? 'กรุณาเลือกผลกระทบ' : !stoppedAt ? 'กรุณาระบุเวลาเครื่องหยุด' : this.symptomId == null || (this.symptomId === OTHER && !this.symptomOther.trim()) ? 'กรุณาเลือกอาการ หรือพิมพ์ในช่องอื่นๆ' : '';
+    const time = parseHHmm(this.stoppedTime);
+    const stoppedAt = this.stoppedDate && time ? fromLocalInput(`${this.stoppedDate}T${time}`) : null;
+    const missing = !this.machine ? 'กรุณาเลือกเครื่องจักร' : !this.impact ? 'กรุณาเลือกผลกระทบ' : !stoppedAt ? 'กรุณาระบุวันที่ (DD/MMM/YYYY) และเวลาเครื่องหยุด (HH:mm แบบ 24 ชม.)' : this.symptomId == null || (this.symptomId === OTHER && !this.symptomOther.trim()) ? 'กรุณาเลือกอาการ หรือพิมพ์ในช่องอื่นๆ' : '';
     if (missing) {
       AppSwal.fire({ title: missing, icon: 'warning' });
       return;

@@ -6,6 +6,7 @@ import config from '../../config';
 import { PaginationComponent } from '../shared/pagination/pagination.component';
 import { formatAuditChanges } from './format-audit-changes';
 import AppSwal from '../shared/swal-theme';
+import { DateInputComponent } from '../shared/date-input/date-input.component';
 
 // Every entityType you log against — a fixed enum-like set, kept flat here rather than fetched.
 // Add your own resource names here as you wire logAudit(...) into new controllers.
@@ -17,13 +18,13 @@ const ENTITY_TYPES = ['CompanyHoliday', 'Component', 'ComponentType', 'Departmen
 @Component({
   selector: 'app-audit-log-list',
   standalone: true,
-  imports: [FormsModule, DatePipe, PaginationComponent],
+  imports: [FormsModule, DatePipe, PaginationComponent, DateInputComponent],
   template: `
     <div class="card animate-fade-up">
       <div class="p-5">
         <h2 class="mb-4 page-title text-2xl">ประวัติการเปลี่ยนแปลง (Audit Log)</h2>
 
-        <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <select
             class="field text-sm"
             [(ngModel)]="entityType"
@@ -54,21 +55,10 @@ const ENTITY_TYPES = ['CompanyHoliday', 'Component', 'ComponentType', 'Departmen
             (ngModelChange)="onFilterChange()"
           />
 
-          <div class="flex gap-2">
-            <input
-              class="field !w-auto min-w-0 flex-1 !px-2 text-sm"
-              type="date"
-              [(ngModel)]="dateFrom"
-              name="dateFrom"
-              (ngModelChange)="onFilterChange()"
-            />
-            <input
-              class="field !w-auto min-w-0 flex-1 !px-2 text-sm"
-              type="date"
-              [(ngModel)]="dateTo"
-              name="dateTo"
-              (ngModelChange)="onFilterChange()"
-            />
+          <!-- DD/MMM/YYYY whatever the device locale (user 2026-11-20); 2 columns wide to fit both -->
+          <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 sm:col-span-2">
+            <app-date-input label="ตั้งแต่วันที่" [value]="dateFrom" (valueChange)="dateFrom = $event; onFilterChange()" />
+            <app-date-input label="ถึงวันที่" [value]="dateTo" (valueChange)="dateTo = $event; onFilterChange()" />
           </div>
         </div>
 
@@ -80,7 +70,7 @@ const ENTITY_TYPES = ['CompanyHoliday', 'Component', 'ComponentType', 'Departmen
             <tbody>
               @for (row of rows; track row.id) {
                 <tr class="align-top">
-                  <td class="py-2 whitespace-nowrap text-muted">{{ row.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+                  <td class="py-2 whitespace-nowrap text-muted">{{ row.createdAt | date: 'dd/MMM/yyyy HH:mm:ss' : '+0700' }}</td>
                   <td class="whitespace-nowrap">{{ row.actorName || 'System' }}</td>
                   <td class="text-muted">{{ row.entityType }}</td>
                   <td class="text-muted">{{ row.entityId }}</td>

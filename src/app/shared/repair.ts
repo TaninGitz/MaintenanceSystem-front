@@ -1,6 +1,7 @@
 // Repair request display helpers (B6b). Rules (who may do what) come from the API's
 // allowedActions — this file only labels and formats. Times shown/entered in Asia/Bangkok.
 import { TreeNode, treeRows } from './component-tree';
+import { formatDMY } from './date-format';
 
 export const IMPACTS = [
   { key: 'LINE_STOP', label: 'เครื่องหยุด (Line stop)', hint: 'ไลน์หยุดผลิต — นับเป็น Downtime' },
@@ -54,10 +55,11 @@ export function fromLocalInput(v: string): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString();
 }
 
+// DD/MMM/YYYY HH:mm in Bangkok time (user 2026-11-20).
 export function showDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const l = new Date(new Date(iso).getTime() + BKK_MS);
-  return `${pad(l.getUTCDate())}/${pad(l.getUTCMonth() + 1)}/${l.getUTCFullYear()} ${pad(l.getUTCHours())}:${pad(l.getUTCMinutes())}`;
+  const l = new Date(new Date(iso).getTime() + BKK_MS).toISOString();
+  return `${formatDMY(l.slice(0, 10))} ${l.slice(11, 16)}`;
 }
 
 export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {

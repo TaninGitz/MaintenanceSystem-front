@@ -10,6 +10,7 @@ import { departmentLabel, lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
 import { ACTION_LABELS, ComponentNode, PRIORITY_OPTIONS, componentPaths, impactLabel, minutesLabel, showDateTime } from '../shared/repair';
 import { MAX_PHOTOS, photosForm } from './photo-compress';
+import { formatDMY } from '../shared/date-format';
 
 interface Ref { id: number; name: string; employeeCode?: string }
 interface Code { id: number; code: string; name: string; status?: string }
@@ -171,7 +172,7 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
                   <p class="mt-3 text-sm font-semibold">หักออก</p>
                   @for (x of d.deducted; track x.date) {
                     <p class="flex justify-between border-t border-line py-1.5 text-sm">
-                      <span>{{ x.date }} · {{ x.reason === 'holiday' ? x.name : 'วันหยุดประจำสัปดาห์' }}</span>
+                      <span>{{ dmy(x.date) }} · {{ x.reason === 'holiday' ? x.name : 'วันหยุดประจำสัปดาห์' }}</span>
                       <span class="text-muted">−{{ minutes(x.minutes) }}</span>
                     </p>
                   }
@@ -342,6 +343,7 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   badge = repairStatusBadge;
   impact = impactLabel;
   when = showDateTime;
+  dmy = formatDMY;
   minutes = minutesLabel;
 
   ngOnInit() {

@@ -8,6 +8,8 @@ import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { exportExcel } from '../shared/excel-io';
 import { lineLabel } from '../shared/master-label';
 import { THAI_MONTHS, WEEKDAYS, monthGrid, shiftMonth, weekdaysLabel } from '../shared/month-grid';
+import { shortDayMonth } from '../shared/date-format';
+import { DateInputComponent } from '../shared/date-input/date-input.component';
 
 interface Day { date: string; off: boolean; reason: 'holiday' | 'weekly' | null; name: string | null }
 interface LineRef { id: number; code: string; name: string; status: string }
@@ -21,7 +23,7 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
 @Component({
   selector: 'app-calendar-page',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, DateInputComponent],
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">ปฏิทินวันทำงาน</h2>
@@ -204,10 +206,10 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
 
     <app-modal [open]="holidayModal" [title]="holidayForm.id ? 'แก้ไขวันหยุด' : 'เพิ่มวันหยุดบริษัท'" (close)="holidayModal = false">
       <form class="space-y-3" (ngSubmit)="saveHoliday()">
-        <label class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">วันที่</span>
-          <input class="field" type="date" name="date" [(ngModel)]="holidayForm.date" />
-        </label>
+          <app-date-input [value]="holidayForm.date || null" (valueChange)="holidayForm.date = $event ?? ''" />
+        </div>
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">ชื่อวันหยุด</span>
           <input class="field" name="name" maxlength="100" placeholder="เช่น วันสงกรานต์" [(ngModel)]="holidayForm.name" />
@@ -322,9 +324,7 @@ export class CalendarPageComponent implements OnInit {
   lineText(l: LineRef | null) {
     return lineLabel(l);
   }
-  shortDate(date: string) {
-    return `${+date.slice(8)} ${THAI_MONTHS[+date.slice(5, 7) - 1].slice(0, 3)}.`;
-  }
+  shortDate = shortDayMonth; // "5 Dec" (user 2026-11-20: English abbreviations)
   dayTitle(d: Day) {
     return d.reason === 'holiday' ? `วันหยุดบริษัท: ${d.name}` : d.reason === 'weekly' ? 'วันหยุดประจำสัปดาห์' : 'วันทำงาน';
   }
@@ -466,6 +466,10 @@ export class CalendarPageComponent implements OnInit {
   }
 
   saveHoliday() {
+    if (!this.holidayForm.date) {
+      AppSwal.fire({ title: 'กรุณาระบุวันที่ให้ถูกต้อง', text: 'รูปแบบ DD/MMM/YYYY เช่น 05/Dec/2026', icon: 'warning' });
+      return;
+    }
     const req$ = this.holidayForm.id
       ? this.http.put(config.apiServer + '/api/calendar/holiday', this.holidayForm)
       : this.http.post(config.apiServer + '/api/calendar/holiday', this.holidayForm);
