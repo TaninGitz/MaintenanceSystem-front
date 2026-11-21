@@ -78,11 +78,11 @@ export function waitLabel(reportedAt: string, now: number): string {
 // ---- Detail page timing + history (B9b). The API computes them (utils/repairTimeline); these
 // only label, colour and size them. ----
 const SEGMENT: Record<string, { label: string; cls: string }> = {
-  before_report: { label: 'หยุด→แจ้ง', cls: 'bg-danger' },
-  waiting: { label: 'รอช่าง', cls: 'bg-warn-ink' },
-  repair: { label: 'ซ่อม', cls: 'bg-primary' },
-  hold: { label: 'รออะไหล่', cls: 'bg-hold-ink' },
-  returned: { label: 'รอยืนยัน / ตีกลับ', cls: 'bg-neutral-ink' },
+  before_report: { label: 'หยุด→แจ้ง', cls: 'bg-seg-report' },
+  waiting: { label: 'รอช่าง', cls: 'bg-seg-wait' },
+  repair: { label: 'ซ่อม', cls: 'bg-seg-repair' },
+  hold: { label: 'รออะไหล่', cls: 'bg-seg-hold' },
+  returned: { label: 'รอยืนยัน / ตีกลับ', cls: 'bg-seg-returned' },
 };
 export function segmentStyle(kind: string): { label: string; cls: string } {
   return SEGMENT[kind] ?? { label: kind, cls: 'bg-line' };

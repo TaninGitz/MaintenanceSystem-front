@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Location } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { departmentLabel, lineLabel } from '../shared/master-label';
@@ -25,7 +26,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
     @if (r; as r) {
       <div class="flex flex-col gap-4">
         <div class="flex animate-fade-up flex-wrap items-center gap-3">
-          <a routerLink="/app/repairs" class="btn-ghost h-10 w-10 p-0" aria-label="กลับ">‹</a>
+          <button type="button" class="btn-ghost h-10 w-10 p-0" aria-label="กลับ" (click)="back()">‹</button>
           <h2 class="page-title font-mono">{{ r.code }}</h2>
           <span class="badge" [class]="status.cls">{{ status.label }}</span>
           <span class="badge" [class]="prio.cls">{{ prio.label }}</span>
@@ -210,7 +211,14 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   photoUrls: { id: number; stage: string; url: string }[] = [];
   private id = 0;
 
-  constructor(private http: HttpClient, private route: ActivatedRoute) {}
+  constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router, private location: Location) {}
+
+  // Came from somewhere in the app (list tab, board, queue, line…) → go back there with its state;
+  // opened directly (link / notification in a new tab) → the list.
+  back() {
+    if (this.router.lastSuccessfulNavigation?.previousNavigation) this.location.back();
+    else this.router.navigate(['/app/repairs']);
+  }
 
   get status() {
     return repairStatusBadge(this.r?.status);

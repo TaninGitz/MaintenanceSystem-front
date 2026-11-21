@@ -72,6 +72,13 @@
   --color-neutral-tint: #eef1f6;
   --color-neutral-ink: #475069;
 
+  /* Detail time bar segments (B9b) — one clear hue each, same families as the status badges */
+  --color-seg-report: #e5484d; /* หยุด→แจ้ง — red, machine down before anyone knew */
+  --color-seg-wait: #f5a524; /* รอช่าง — amber */
+  --color-seg-repair: #3056d3; /* ซ่อม — primary blue */
+  --color-seg-hold: #8e4ec6; /* รออะไหล่ — purple (hold badge family) */
+  --color-seg-returned: #12a594; /* รอยืนยัน / ตีกลับ — teal (done badge family) */
+
   --shadow-card: 0 8px 24px rgba(28, 34, 51, 0.06);
   --shadow-float: 0 6px 16px rgba(28, 34, 51, 0.05);
   --shadow-primary: 0 8px 20px rgba(48, 86, 211, 0.28);

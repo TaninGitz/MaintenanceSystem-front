@@ -1,7 +1,8 @@
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { listStateFromQuery, listStateToQuery } from '../shared/repair-list-query';
 import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import AppSwal from '../shared/swal-theme';
@@ -148,7 +149,7 @@ export class RepairListComponent implements OnInit {
   loading = false;
   private page = 0;
 
-  constructor(private http: HttpClient, private auth: AuthService) {}
+  constructor(private http: HttpClient, private auth: AuthService, private router: Router, private route: ActivatedRoute) {}
 
   get canCreate() {
     return this.auth.hasPermission('repair.create');
@@ -159,6 +160,9 @@ export class RepairListComponent implements OnInit {
   lineText = (r: Row) => lineLabel(r.line);
 
   ngOnInit() {
+    // filters live in the URL → Back from a request lands on the same tab + filters (user 2026-11-21)
+    const s = listStateFromQuery(this.route.snapshot.queryParamMap, FILTERS.map((f) => f.key));
+    Object.assign(this, { filter: s.filter, q: s.q, mine: s.mine, from: s.from, to: s.to, impact: s.impact, lineId: s.lineId, departmentId: s.departmentId });
     this.reload();
     const pick = (x: { id: number; code: string; name: string }) => ({ id: x.id, code: x.code, name: x.name });
     this.http.get<{ results: { id: number; code: string; name: string }[] }>(config.apiServer + '/api/line/list').subscribe({ next: (r) => (this.lines = r.results.map(pick)) });
@@ -203,6 +207,8 @@ export class RepairListComponent implements OnInit {
 
   reload() {
     this.page = 0;
+    const s = { filter: this.filter, q: this.q, mine: this.mine, from: this.from, to: this.to, impact: this.impact, lineId: this.lineId, departmentId: this.departmentId };
+    this.router.navigate([], { relativeTo: this.route, queryParams: listStateToQuery(s), replaceUrl: true });
     this.load(false);
   }
 
