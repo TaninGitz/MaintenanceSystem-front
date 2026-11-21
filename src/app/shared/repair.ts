@@ -31,7 +31,42 @@ export const ACTION_LABELS: Record<string, string> = {
   cancel: 'ยกเลิกใบแจ้ง',
   editDone: 'แก้ข้อมูลซ่อม',
   priority: 'ปรับ Priority',
+  join: 'เข้าร่วมงาน',
+  addHelper: 'เพิ่มผู้ช่วย',
+  removeHelper: 'เอาผู้ช่วยออก',
+  leave: 'ออกจากงาน',
+  startWork: 'เริ่มทำ (จับเวลา)',
+  stopWork: 'หยุดทำ',
 };
+
+// B7 team / time actions — shown in the "ช่างในงาน" card, not the top action bar.
+export const TEAM_ACTIONS = ['join', 'addHelper', 'removeHelper', 'leave', 'startWork', 'stopWork'] as const;
+
+export interface TeamMember {
+  user: { id: number; name: string; employeeCode?: string };
+  role: 'PRIMARY' | 'HELPER' | null; // null = left the job
+  active: boolean;
+  working: boolean;
+  manMin: number;
+}
+
+export function memberRole(m: Pick<TeamMember, 'role' | 'active'>): { label: string; cls: string } {
+  if (!m.active) return { label: 'ออกจากงานแล้ว', cls: 'bg-neutral-tint text-neutral-ink' };
+  return m.role === 'PRIMARY' ? { label: 'ช่างหลัก', cls: 'bg-primary-tint text-primary' } : { label: 'ผู้ช่วย', cls: 'bg-soft text-ink' };
+}
+
+// Actions that open my WorkLog stop my work on another request (spec §7) — warn first.
+const OPENS_WORK = ['start', 'resume', 'startWork'];
+export function switchWarning(action: string, myActiveWork: { requestId: number; code: string } | null, requestId: number): string | null {
+  if (!OPENS_WORK.includes(action) || !myActiveWork || myActiveWork.requestId === requestId) return null;
+  return `คุณกำลังทำ ${myActiveWork.code} อยู่ — ระบบจะหยุดเวลาของงานนั้นแล้วเริ่มนับงานนี้`;
+}
+
+// Technicians who can be added as a helper = not currently in the job.
+export function helperChoices<T extends { id: number }>(technicians: T[], team: { user: { id: number }; active: boolean }[]): T[] {
+  const inJob = new Set(team.filter((m) => m.active).map((m) => m.user.id));
+  return technicians.filter((t) => !inJob.has(t.id));
+}
 
 export function minutesLabel(min: number | null | undefined): string {
   if (min == null) return '—';

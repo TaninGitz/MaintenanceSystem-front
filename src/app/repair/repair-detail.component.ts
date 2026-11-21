@@ -4,11 +4,24 @@ import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import config from '../../config';
-import AppSwal from '../shared/swal-theme';
+import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { ModalComponent } from '../shared/modal/modal.component';
 import { departmentLabel, lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import { ACTION_LABELS, ComponentNode, PRIORITY_OPTIONS, componentPaths, impactLabel, minutesLabel, showDateTime } from '../shared/repair';
+import {
+  ACTION_LABELS,
+  ComponentNode,
+  PRIORITY_OPTIONS,
+  TEAM_ACTIONS,
+  TeamMember,
+  componentPaths,
+  helperChoices,
+  impactLabel,
+  memberRole,
+  minutesLabel,
+  showDateTime,
+  switchWarning,
+} from '../shared/repair';
 import { MAX_PHOTOS, photosForm } from './photo-compress';
 import { formatDMY } from '../shared/date-format';
 import { DayReason, deductedLabel } from '../shared/calendar-day';
@@ -52,8 +65,13 @@ interface Detail {
   statusLogs: { id: number; fromStatus: string | null; toStatus: string; at: string; note: string | null; actor: Ref | null }[];
   attachments: { id: number; stage: string }[];
   downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
+  team: TeamMember[];
+  manHourMin: number;
+  myActiveWork: { requestId: number; code: string; startedAt: string } | null;
   allowedActions: string[];
 }
+type Tech = { id: number; name: string; employeeCode: string };
+const TEAM = new Set<string>(TEAM_ACTIONS);
 
 interface DoneForm {
   actualComponentId: number | null;
@@ -67,9 +85,11 @@ interface DoneForm {
 const OTHER = -1;
 const SIMPLE_CONFIRM: Record<string, string> = {
   claim: 'รับงานนี้ — คุณจะเป็นช่างหลัก',
-  start: 'เริ่มซ่อมงานนี้',
-  resume: 'กลับมาซ่อมต่อ',
+  start: 'เริ่มซ่อมงานนี้ — เริ่มจับเวลาของคุณ',
+  resume: 'กลับมาซ่อมต่อ — เริ่มจับเวลาของคุณ',
   confirm: 'ยืนยันว่าเครื่องใช้งานได้แล้ว — ปิดงาน',
+  join: 'เข้าร่วมงานนี้ในฐานะผู้ช่วย',
+  leave: 'ออกจากงานนี้ — เวลาที่ทำไปแล้วยังนับอยู่',
 };
 const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ / ผู้รับเหมา — ระบุสิ่งที่รอ', rework: 'เหตุผลที่ตีกลับ', cancel: 'เหตุผลที่ยกเลิก' };
 
@@ -92,9 +112,9 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
           }
         </div>
 
-        @if (r.allowedActions.length) {
+        @if (topActions.length) {
           <div class="flex animate-fade-up flex-wrap gap-2" aria-label="การดำเนินการ">
-            @for (a of r.allowedActions; track a) {
+            @for (a of topActions; track a) {
               <button type="button" class="h-11 px-5 text-sm" [class]="mainAction(a) ? 'btn-primary' : a === 'cancel' || a === 'rework' ? 'btn-ghost text-danger' : 'btn-ghost'" (click)="run(a)">
                 {{ label(a) }}
               </button>
@@ -155,6 +175,41 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
           </div>
 
           <div class="flex flex-col gap-5">
+            @if (r.team.length || can('join')) {
+              <section class="card animate-fade-up p-5" aria-label="ช่างในงาน">
+                <div class="mb-3 flex items-baseline justify-between gap-2">
+                  <h3 class="text-lg font-bold">ช่างในงาน</h3>
+                  <span class="text-sm text-muted">Man-hour รวม <span class="font-bold text-ink">{{ minutes(r.manHourMin) }}</span></span>
+                </div>
+                @for (m of r.team; track m.user.id) {
+                  <div class="flex items-center gap-2 border-t border-line py-2 text-sm" [class.opacity-60]="!m.active">
+                    <span class="h-2.5 w-2.5 shrink-0 rounded-full" [class]="m.working ? 'bg-success-dot' : 'bg-line'" [attr.title]="m.working ? 'กำลังทำ' : null"></span>
+                    <span class="min-w-0 flex-1 truncate">{{ m.user.name }}@if (m.working) {<span class="text-success-ink"> · กำลังทำ</span>}</span>
+                    <span class="badge" [class]="role(m).cls">{{ role(m).label }}</span>
+                    <span class="w-20 text-right text-muted">{{ minutes(m.manMin) }}</span>
+                    @if (can('removeHelper') && m.active && m.role === 'HELPER') {
+                      <button type="button" class="btn-ghost h-8 w-8 p-0 text-danger" [attr.aria-label]="'เอา ' + m.user.name + ' ออก'" (click)="removeHelper(m)">×</button>
+                    }
+                  </div>
+                }
+                @if (!r.team.length) {
+                  <p class="text-sm text-muted">ยังไม่มีช่างในงาน</p>
+                }
+                @if (teamActions.length) {
+                  <div class="mt-3 flex flex-wrap gap-2">
+                    @for (a of teamActions; track a) {
+                      <button type="button" class="h-10 px-4 text-sm" [class]="a === 'startWork' ? 'btn-primary' : a === 'leave' ? 'btn-ghost text-danger' : 'btn-ghost'" (click)="run(a)">{{ label(a) }}</button>
+                    }
+                  </div>
+                }
+                @if (r.myActiveWork && r.myActiveWork.requestId !== r.id) {
+                  <p class="mt-3 rounded-2xl bg-hold-tint px-3 py-2 text-xs text-hold-ink">
+                    ตอนนี้คุณกำลังทำ <a class="font-semibold underline" [routerLink]="['/app/repairs', r.myActiveWork.requestId]">{{ r.myActiveWork.code }}</a>
+                  </p>
+                }
+              </section>
+            }
+
             @if (r.downtime; as d) {
               <section class="card animate-fade-up p-5">
                 <h3 class="mb-3 text-lg font-bold">{{ d.countsAsDowntime ? 'Downtime' : 'ระยะเวลาซ่อม' }}</h3>
@@ -213,17 +268,41 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
         </form>
       </app-modal>
 
-      <app-modal [open]="modal === 'assign'" title="มอบหมายช่างหลัก" (close)="modal = null">
-        <form class="space-y-3" (ngSubmit)="send({ action: 'assign', techId })">
+      <app-modal [open]="modal === 'assign'" [title]="r.primaryTech ? 'เปลี่ยนช่างหลัก / โอนงาน' : 'มอบหมายช่างหลัก'" (close)="modal = null">
+        <form class="space-y-3" (ngSubmit)="send({ action: 'assign', techId, keepAsHelper })">
           <select class="field" name="tech" [(ngModel)]="techId" aria-label="ช่าง">
             <option [ngValue]="null" disabled>— เลือกช่าง —</option>
             @for (t of technicians; track t.id) {
-              <option [ngValue]="t.id" [disabled]="t.id === r.primaryTech?.id">{{ t.name }} ({{ t.employeeCode }}){{ t.id === r.primaryTech?.id ? ' — ช่างหลักปัจจุบัน' : '' }}</option>
+              <option [ngValue]="t.id" [disabled]="t.id === r.primaryTech?.id">{{ t.name }} ({{ t.employeeCode }}){{ techNote(t.id) }}</option>
             }
           </select>
+          @if (r.primaryTech) {
+            <label class="flex items-start gap-2 text-sm">
+              <input type="checkbox" class="mt-1" name="keep" [(ngModel)]="keepAsHelper" />
+              <span>ให้ <b>{{ r.primaryTech.name }}</b> อยู่ต่อเป็นผู้ช่วย<br /><span class="text-xs text-muted">ไม่ติ๊ก = โอนงาน: คนเดิมออกจากงานและหยุดจับเวลา (ประวัติและ Man-hour ยังอยู่)</span></span>
+            </label>
+          }
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
-            <button type="submit" class="btn-primary" [disabled]="busy || !techId">มอบหมาย</button>
+            <button type="submit" class="btn-primary" [disabled]="busy || !techId">บันทึก</button>
+          </div>
+        </form>
+      </app-modal>
+
+      <app-modal [open]="modal === 'addHelper'" title="เพิ่มผู้ช่วย" (close)="modal = null">
+        <form class="space-y-3" (ngSubmit)="send({ action: 'addHelper', techId })">
+          <select class="field" name="helper" [(ngModel)]="techId" aria-label="ผู้ช่วย">
+            <option [ngValue]="null" disabled>— เลือกช่าง —</option>
+            @for (t of helperOptions; track t.id) {
+              <option [ngValue]="t.id">{{ t.name }} ({{ t.employeeCode }})</option>
+            }
+          </select>
+          @if (!helperOptions.length) {
+            <p class="text-xs text-muted">ช่างทุกคนอยู่ในงานนี้แล้ว</p>
+          }
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
+            <button type="submit" class="btn-primary" [disabled]="busy || !techId">เพิ่ม</button>
           </div>
         </form>
       </app-modal>
@@ -309,12 +388,13 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   r: Detail | null = null;
   notFound = false;
   photoUrls: { id: number; stage: string; url: string }[] = [];
-  modal: 'reason' | 'assign' | 'priority' | 'done' | null = null;
+  modal: 'reason' | 'assign' | 'addHelper' | 'priority' | 'done' | null = null;
   action = '';
   reason = '';
   busy = false;
-  technicians: { id: number; name: string; employeeCode: string }[] = [];
+  technicians: Tech[] = [];
   techId: number | null = null;
+  keepAsHelper = false;
   priority = 'NORMAL';
   components: { id: number; label: string; componentTypeId: number | null }[] = [];
   doneCodes: Record<string, Code[]> = { CAUSE: [], ACTION: [] };
@@ -338,6 +418,22 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   }
   get reasonLabel() {
     return REASON_LABEL[this.action] ?? 'เหตุผล';
+  }
+  get topActions() {
+    return this.r?.allowedActions.filter((a) => !TEAM.has(a)) ?? [];
+  }
+  // removeHelper is a per-row × button, not a card button
+  get teamActions() {
+    return this.r?.allowedActions.filter((a) => TEAM.has(a) && a !== 'removeHelper') ?? [];
+  }
+  get helperOptions() {
+    return helperChoices(this.technicians, this.r?.team ?? []);
+  }
+  can = (a: string) => !!this.r?.allowedActions.includes(a);
+  role = memberRole;
+  techNote(id: number) {
+    const m = this.r?.team.find((x) => x.active && x.user.id === id);
+    return m?.role === 'PRIMARY' ? ' — ช่างหลักปัจจุบัน' : m?.role === 'HELPER' ? ' — ผู้ช่วย' : '';
   }
   label = (a: string) => ACTION_LABELS[a] ?? a;
   mainAction = (a: string) => ['claim', 'start', 'resume', 'done', 'confirm'].includes(a);
@@ -382,18 +478,23 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
 
   async run(a: string) {
     this.action = a;
-    if (SIMPLE_CONFIRM[a]) {
-      const r = await AppSwal.fire({ title: this.label(a), text: SIMPLE_CONFIRM[a], icon: 'question', showCancelButton: true, confirmButtonText: this.label(a), cancelButtonText: 'ยกเลิก' });
+    const warn = switchWarning(a, this.r!.myActiveWork, this.r!.id);
+    if (SIMPLE_CONFIRM[a] || warn) {
+      const text = [SIMPLE_CONFIRM[a], warn].filter(Boolean).join('\n\n');
+      const r = await AppSwal.fire({ title: this.label(a), text, icon: warn ? 'warning' : 'question', showCancelButton: true, confirmButtonText: this.label(a), cancelButtonText: 'ยกเลิก' });
       if (r.isConfirmed) this.send({ action: a });
+    } else if (a === 'stopWork') {
+      this.send({ action: a });
     } else if (REASON_LABEL[a]) {
       this.reason = '';
       this.modal = 'reason';
-    } else if (a === 'assign') {
+    } else if (a === 'assign' || a === 'addHelper') {
       this.techId = null;
-      this.http.get<{ results: { id: number; name: string; employeeCode: string }[] }>(`${config.apiServer}/api/repair/technicians`).subscribe({
+      this.keepAsHelper = false;
+      this.http.get<{ results: Tech[] }>(`${config.apiServer}/api/repair/technicians`).subscribe({
         next: (res) => {
           this.technicians = res.results;
-          this.modal = 'assign';
+          this.modal = a as 'assign' | 'addHelper';
         },
         error: (err) => this.error(err, 'โหลดรายชื่อช่างไม่สำเร็จ'),
       });
@@ -402,6 +503,14 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
       this.modal = 'priority';
     } else if (a === 'done' || a === 'editDone') {
       this.openDone();
+    }
+  }
+
+  async removeHelper(m: TeamMember) {
+    const r = await DangerSwal.fire({ title: 'เอาผู้ช่วยออก', text: `เอา ${m.user.name} ออกจากงานนี้ — เวลาที่ทำไปแล้วยังนับอยู่`, showCancelButton: true, confirmButtonText: 'เอาออก', cancelButtonText: 'ยกเลิก' });
+    if (r.isConfirmed) {
+      this.action = 'removeHelper';
+      this.send({ action: 'removeHelper', techId: m.user.id });
     }
   }
 
@@ -471,9 +580,11 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   async send(body: Record<string, any>): Promise<boolean> {
     this.busy = true;
     try {
-      await firstValueFrom(this.http.post(`${config.apiServer}/api/repair/${this.id}/action`, body));
+      const res = await firstValueFrom(this.http.post<{ stopped?: string[] }>(`${config.apiServer}/api/repair/${this.id}/action`, body));
       this.modal = null;
-      AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1100, showConfirmButton: false });
+      const stopped = res?.stopped ?? [];
+      if (stopped.length) AppSwal.fire({ title: 'บันทึกแล้ว', text: `หยุดเวลางาน ${stopped.join(', ')} แล้ว`, icon: 'success', timer: 2200, showConfirmButton: false });
+      else AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1100, showConfirmButton: false });
       this.load();
       return true;
     } catch (err: any) {

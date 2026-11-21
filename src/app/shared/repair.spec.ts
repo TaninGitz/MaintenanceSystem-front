@@ -1,4 +1,4 @@
-import { ACTION_LABELS, IMPACTS, componentPaths, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
+import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, componentPaths, helperChoices, memberRole, switchWarning, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
 
 describe('impacts / actions', () => {
   it('3 impacts with Thai labels (spec §6.3)', () => {
@@ -7,7 +7,7 @@ describe('impacts / actions', () => {
     expect(impactLabel('X')).toBe('X');
   });
   it('a label for every API action', () => {
-    for (const a of ['claim', 'assign', 'start', 'hold', 'resume', 'done', 'confirm', 'rework', 'cancel', 'editDone', 'priority']) {
+    for (const a of ['claim', 'assign', 'start', 'hold', 'resume', 'done', 'confirm', 'rework', 'cancel', 'editDone', 'priority', ...TEAM_ACTIONS]) {
       expect(ACTION_LABELS[a]).toBeTruthy();
     }
   });
@@ -65,5 +65,33 @@ describe('componentPaths (picker labels "parent › child")', () => {
       { id: 2, label: 'ระบบไฮดรอลิก › ปั๊ม', componentTypeId: 7 },
       { id: 3, label: 'ระบบไฮดรอลิก › ปั๊ม › ซีลเพลา', componentTypeId: 8 },
     ]);
+  });
+});
+
+describe('team (B7)', () => {
+  it('team actions are the B7 ones (shown in the team card, not the top bar)', () => {
+    expect([...TEAM_ACTIONS].sort()).toEqual(['addHelper', 'join', 'leave', 'removeHelper', 'startWork', 'stopWork']);
+  });
+
+  it('memberRole: ช่างหลัก / ผู้ช่วย / ออกจากงานแล้ว', () => {
+    expect(memberRole({ role: 'PRIMARY', active: true })).toEqual({ label: 'ช่างหลัก', cls: 'bg-primary-tint text-primary' });
+    expect(memberRole({ role: 'HELPER', active: true }).label).toBe('ผู้ช่วย');
+    expect(memberRole({ role: null, active: false }).label).toBe('ออกจากงานแล้ว');
+  });
+
+  it('switchWarning only when an action opens my WorkLog while I work on another request', () => {
+    const elsewhere = { requestId: 9, code: 'MR-2611-0009' };
+    expect(switchWarning('startWork', elsewhere, 1)).toContain('MR-2611-0009');
+    expect(switchWarning('start', elsewhere, 1)).toContain('MR-2611-0009');
+    expect(switchWarning('resume', elsewhere, 1)).toContain('MR-2611-0009');
+    expect(switchWarning('startWork', { requestId: 1, code: 'MR-2611-0001' }, 1)).toBeNull(); // same request
+    expect(switchWarning('startWork', null, 1)).toBeNull();
+    expect(switchWarning('hold', elsewhere, 1)).toBeNull();
+  });
+
+  it('helperChoices: technicians not currently in the job', () => {
+    const techs = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }];
+    const team = [{ user: { id: 1 }, active: true }, { user: { id: 3 }, active: false }];
+    expect(helperChoices(techs, team).map((t) => t.id)).toEqual([2, 3]);
   });
 });
