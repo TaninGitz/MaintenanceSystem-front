@@ -1,7 +1,8 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
+import { NotificationService } from '../services/notification.service';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { AuthService } from '../services/auth.service';
@@ -115,7 +116,8 @@ export class TechQueueComponent implements OnInit, OnDestroy {
   now = Date.now();
   private timers: ReturnType<typeof setInterval>[] = [];
 
-  constructor(private http: HttpClient, private auth: AuthService, private router: Router, private route: ActivatedRoute) {}
+  constructor(private notes: NotificationService, private http: HttpClient, private auth: AuthService, private router: Router, private route: ActivatedRoute) {}
+  private sub?: Subscription;
 
   get firstName() {
     return (this.auth.currentUser?.name ?? '').split(' ')[0];
@@ -132,6 +134,7 @@ export class TechQueueComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.sub = this.notes.fresh.subscribe(() => this.load()); // B10: a new notification → reload now
     this.tab = this.route.snapshot.queryParamMap.get('tab') === 'mine' ? 'mine' : 'open';
     this.load();
     this.timers.push(setInterval(() => this.load(), POLL_MS));
@@ -139,6 +142,7 @@ export class TechQueueComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.sub?.unsubscribe();
     this.timers.forEach(clearInterval);
   }
 

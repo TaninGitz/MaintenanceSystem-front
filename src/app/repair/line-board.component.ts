@@ -2,7 +2,8 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
+import { NotificationService } from '../services/notification.service';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { AuthService } from '../services/auth.service';
@@ -140,7 +141,8 @@ export class LineBoardComponent implements OnInit, OnDestroy {
   private lineId: number | null = null;
   private timers: ReturnType<typeof setInterval>[] = [];
 
-  constructor(private http: HttpClient, private router: Router, private auth: AuthService) {}
+  constructor(private notes: NotificationService, private http: HttpClient, private router: Router, private auth: AuthService) {}
+  private sub?: Subscription;
 
   // every open request + the latest few finished ones (a busy day shouldn't push the page long)
   showAllToday = false;
@@ -172,6 +174,7 @@ export class LineBoardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.sub = this.notes.fresh.subscribe(() => this.load()); // B10: a new notification → reload now
     try {
       this.lineId = Number(localStorage.getItem(LINE_KEY)) || null;
     } catch {
@@ -183,6 +186,7 @@ export class LineBoardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.sub?.unsubscribe();
     this.timers.forEach(clearInterval);
   }
 

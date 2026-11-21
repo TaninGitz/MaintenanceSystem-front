@@ -2,7 +2,8 @@ import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild } from '@ang
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
+import { NotificationService } from '../services/notification.service';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { formatDuration } from '../shared/format-duration';
@@ -175,7 +176,8 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
   now = Date.now();
   private timers: ReturnType<typeof setInterval>[] = [];
 
-  constructor(private http: HttpClient, private cdr: ChangeDetectorRef) {}
+  constructor(private notes: NotificationService, private http: HttpClient, private cdr: ChangeDetectorRef) {}
+  private sub?: Subscription;
 
   meta = (c: Card) => boardCardMeta(c, this.now);
   timer = (iso: string) => formatDuration(this.now - Date.parse(iso));
@@ -190,12 +192,14 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.sub = this.notes.fresh.subscribe(() => !this.dragging && !this.acts?.modal && this.fetch()); // B10: a new notification → reload now
     this.fetch();
     this.timers.push(setInterval(() => !this.dragging && !this.acts?.modal && this.fetch(), POLL_MS));
     this.timers.push(setInterval(() => (this.now = Date.now()), 1000));
   }
 
   ngOnDestroy() {
+    this.sub?.unsubscribe();
     this.timers.forEach(clearInterval);
   }
 

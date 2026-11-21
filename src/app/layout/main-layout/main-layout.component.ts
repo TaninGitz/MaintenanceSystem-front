@@ -8,6 +8,8 @@ import { roleLabel } from '../../shared/roles';
 import { NavLink, visibleNavLinks } from '../../shared/nav-links';
 import { IdleService } from '../../services/idle.service';
 import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdown';
+import { NotificationService } from '../../services/notification.service';
+import { NotificationBellComponent } from '../notification-bell.component';
 
 // App shell (mockup V2Board/V2Master): white rounded sidebar 216px on PC (lg+), collapsing
 // to a top bar + slide-in drawer below lg. The nav is driven by shared/nav-links.ts
@@ -15,7 +17,7 @@ import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdow
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, IconComponent, NotificationBellComponent],
   template: `
     <ng-template #navPanel>
       <div class="flex items-center gap-2.5 px-2 pb-5">
@@ -26,6 +28,10 @@ import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdow
           <span class="font-bold">แจ้งซ่อม</span>
           <span class="text-xs text-muted">Maintenance</span>
         </span>
+        @if (!menuOpen) {
+          <!-- PC sidebar (the drawer copy hides it: the top bar has one) -->
+          <app-notification-bell class="ml-auto" />
+        }
       </div>
 
       <nav class="flex flex-col gap-1">
@@ -68,8 +74,9 @@ import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdow
     </ng-template>
 
     <div class="flex min-h-screen gap-5 p-3 sm:p-5">
-      <!-- PC sidebar -->
-      <aside class="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[216px] shrink-0 flex-col rounded-[26px] bg-white px-3 py-5 shadow-card lg:flex">
+      <!-- PC sidebar. z-30: sticky makes its own stacking context — without it the bell's fixed
+           panel (inside) would sit under page content that animates (transform) on the right. -->
+      <aside class="sticky top-5 z-30 hidden h-[calc(100vh-2.5rem)] w-[216px] shrink-0 flex-col rounded-[26px] bg-white px-3 py-5 shadow-card lg:flex">
         <ng-container [ngTemplateOutlet]="navPanel" />
       </aside>
 
@@ -95,6 +102,7 @@ import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdow
               <span>· {{ countdown }}</span>
             </span>
           }
+          <app-notification-bell [class.ml-auto]="!isCardSession" />
         </header>
 
         @if (showIdleWarning) {
@@ -128,17 +136,19 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   links: NavLink[];
   menuOpen = false;
 
-  constructor(public auth: AuthService, public idle: IdleService, private router: Router) {
+  constructor(public auth: AuthService, public idle: IdleService, private router: Router, private notifications: NotificationService) {
     this.links = visibleNavLinks(this.auth);
   }
 
   // The layout only renders while signed in, so it owns the idle timer's lifetime.
   ngOnInit() {
     this.idle.start();
+    this.notifications.start(); // B10 — polls while signed in
   }
 
   ngOnDestroy() {
     this.idle.stop();
+    this.notifications.stop();
   }
 
   get isCardSession(): boolean {
