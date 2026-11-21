@@ -7,7 +7,9 @@ import { AuthService } from '../services/auth.service';
 import AppSwal from '../shared/swal-theme';
 import { lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import { showDateTime } from '../shared/repair';
+import { IMPACTS, showDateTime } from '../shared/repair';
+import { DateInputComponent } from '../shared/date-input/date-input.component';
+import { downloadBlob, buildExportFilename } from '../shared/file-download';
 
 interface Row {
   id: number;
@@ -33,12 +35,12 @@ const FILTERS = [
   { key: 'all', label: 'ทั้งหมด', statuses: '' },
 ];
 
-// ใบแจ้งซ่อม — list (B6b, basic). The full board / queue screens come in B8–B9.
-// Visibility is the API's (department scope); this page only filters.
+// ใบแจ้งซ่อม — list (B6b) + B9c filters (reported date range, impact, line, department) and
+// Excel export of exactly what is filtered. Visibility is the API's; this page only filters.
 @Component({
   selector: 'app-repair-list',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, DateInputComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -68,6 +70,29 @@ const FILTERS = [
             <input type="checkbox" class="h-4 w-4 accent-primary" [(ngModel)]="mine" (ngModelChange)="reload()" />
             เฉพาะของฉัน
           </label>
+        </div>
+        <div class="mb-4 grid grid-cols-[minmax(0,1fr)] items-end gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto]" aria-label="ตัวกรองเพิ่มเติม">
+          <div><span class="mb-1 block text-xs text-muted">แจ้งตั้งแต่</span><app-date-input label="แจ้งตั้งแต่" [value]="from" (valueChange)="from = $event; reload()" /></div>
+          <div><span class="mb-1 block text-xs text-muted">ถึง</span><app-date-input label="แจ้งถึง" [value]="to" (valueChange)="to = $event; reload()" /></div>
+          <select class="field h-11" name="impact" aria-label="ผลกระทบ" [(ngModel)]="impact" (ngModelChange)="reload()">
+            <option value="">ทุกผลกระทบ</option>
+            @for (i of impacts; track i.key) {
+              <option [value]="i.key">{{ i.label }}</option>
+            }
+          </select>
+          <select class="field h-11" name="line" aria-label="ไลน์" [(ngModel)]="lineId" (ngModelChange)="reload()">
+            <option value="">ทุกไลน์</option>
+            @for (l of lines; track l.id) {
+              <option [value]="l.id">{{ l.code }} · {{ l.name }}</option>
+            }
+          </select>
+          <select class="field h-11" name="department" aria-label="แผนกที่แจ้ง" [(ngModel)]="departmentId" (ngModelChange)="reload()">
+            <option value="">ทุกแผนกที่แจ้ง</option>
+            @for (d of departments; track d.id) {
+              <option [value]="d.id">{{ d.code }} · {{ d.name }}</option>
+            }
+          </select>
+          <button type="button" class="btn-ghost h-11 px-4 text-sm whitespace-nowrap" [disabled]="exporting || !total" (click)="exportExcel()">{{ exporting ? 'กำลังสร้างไฟล์...' : 'Export Excel (' + total + ')' }}</button>
         </div>
 
         <div class="overflow-x-auto">
@@ -109,6 +134,15 @@ export class RepairListComponent implements OnInit {
   filter = 'active';
   q = '';
   mine = false;
+  from: string | null = null;
+  to: string | null = null;
+  impact = '';
+  lineId = '';
+  departmentId = '';
+  readonly impacts = IMPACTS;
+  lines: { id: number; code: string; name: string }[] = [];
+  departments: { id: number; code: string; name: string }[] = [];
+  exporting = false;
   rows: Row[] = [];
   total = 0;
   loading = false;
@@ -126,6 +160,45 @@ export class RepairListComponent implements OnInit {
 
   ngOnInit() {
     this.reload();
+    const pick = (x: { id: number; code: string; name: string }) => ({ id: x.id, code: x.code, name: x.name });
+    this.http.get<{ results: { id: number; code: string; name: string }[] }>(config.apiServer + '/api/line/list').subscribe({ next: (r) => (this.lines = r.results.map(pick)) });
+    this.http.get<{ results: { id: number; code: string; name: string }[] }>(config.apiServer + '/api/department/list').subscribe({ next: (r) => (this.departments = r.results.map(pick)) });
+  }
+
+  // list filters as query params — the export sends the very same ones
+  private filterParams(): Record<string, string> {
+    const params: Record<string, string> = {};
+    const statuses = FILTERS.find((f) => f.key === this.filter)!.statuses;
+    if (statuses) params['status'] = statuses;
+    if (this.q.trim()) params['q'] = this.q.trim();
+    if (this.mine) params['mine'] = '1';
+    if (this.from) params['from'] = this.from;
+    if (this.to) params['to'] = this.to;
+    if (this.impact) params['impact'] = this.impact;
+    if (this.lineId) params['lineId'] = this.lineId;
+    if (this.departmentId) params['departmentId'] = this.departmentId;
+    return params;
+  }
+
+  exportExcel() {
+    this.exporting = true;
+    this.http.get(config.apiServer + '/api/repair/export', { params: this.filterParams(), responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        this.exporting = false;
+        downloadBlob(blob, buildExportFilename('repair_requests', [this.from, this.to], 'xlsx'));
+      },
+      error: async (err) => {
+        this.exporting = false;
+        // the error body is a Blob (responseType) — read the API's Thai message out of it
+        let text = 'Export ไม่สำเร็จ';
+        try {
+          text = JSON.parse(await (err.error as Blob).text()).message || text;
+        } catch {
+          /* keep the generic text */
+        }
+        AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text, icon: 'error' });
+      },
+    });
   }
 
   reload() {
@@ -139,11 +212,7 @@ export class RepairListComponent implements OnInit {
   }
 
   private load(append: boolean) {
-    const params: Record<string, string> = { page: String(this.page) };
-    const statuses = FILTERS.find((f) => f.key === this.filter)!.statuses;
-    if (statuses) params['status'] = statuses;
-    if (this.q.trim()) params['q'] = this.q.trim();
-    if (this.mine) params['mine'] = '1';
+    const params: Record<string, string> = { ...this.filterParams(), page: String(this.page) };
     this.loading = true;
     this.http.get<{ total: number; results: Row[] }>(config.apiServer + '/api/repair/list', { params }).subscribe({
       next: (res) => {

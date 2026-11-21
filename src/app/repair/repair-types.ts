@@ -1,7 +1,7 @@
 // Shapes returned by GET /api/repair/:id (shared by the detail page, the technician job page
 // and the shared repair components — B8a).
 import { DayReason } from '../shared/calendar-day';
-import { TeamMember } from '../shared/repair';
+import { TeamMember, TimelineEvent } from '../shared/repair';
 
 export interface Ref {
   id: number;
@@ -56,6 +56,10 @@ export interface RepairDetail {
   team: TeamMember[];
   manHourMin: number;
   myActiveWork: { requestId: number; code: string; startedAt: string } | null;
+  // B9b (utils/repairTimeline): real-time segments, KPI row, one history incl. team events
+  segments: { kind: string; from: string; to: string; minutes: number }[];
+  timing: { responseMin: number | null; rounds: number; holdMin: number };
+  timeline: TimelineEvent[];
   allowedActions: string[];
 }
 

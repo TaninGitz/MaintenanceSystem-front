@@ -2,6 +2,7 @@
 // allowedActions — this file only labels and formats. Times shown/entered in Asia/Bangkok.
 import { TreeNode, treeRows } from './component-tree';
 import { formatDMY } from './date-format';
+import { repairStatusBadge } from './status-badge';
 
 export const IMPACTS = [
   { key: 'LINE_STOP', label: 'เครื่องหยุด (Line stop)', hint: 'ไลน์หยุดผลิต — นับเป็น Downtime' },
@@ -72,6 +73,83 @@ export function isOnJob(status: string, allowedActions: string[]): boolean {
 // Queue card: how long the request has been waiting (spec §7 queue).
 export function waitLabel(reportedAt: string, now: number): string {
   return `รอ ${minutesLabel(Math.max(0, Math.floor((now - Date.parse(reportedAt)) / 60000)))}`;
+}
+
+// ---- Detail page timing + history (B9b). The API computes them (utils/repairTimeline); these
+// only label, colour and size them. ----
+const SEGMENT: Record<string, { label: string; cls: string }> = {
+  before_report: { label: 'หยุด→แจ้ง', cls: 'bg-danger' },
+  waiting: { label: 'รอช่าง', cls: 'bg-warn-ink' },
+  repair: { label: 'ซ่อม', cls: 'bg-primary' },
+  hold: { label: 'รออะไหล่', cls: 'bg-hold-ink' },
+  returned: { label: 'รอยืนยัน / ตีกลับ', cls: 'bg-neutral-ink' },
+};
+export function segmentStyle(kind: string): { label: string; cls: string } {
+  return SEGMENT[kind] ?? { label: kind, cls: 'bg-line' };
+}
+
+// Bar widths in % of the whole span (real time), rounded to 0.1 — the last one takes the rest.
+export function segmentWidths(segments: { from: string; to: string }[]): number[] {
+  const span = segments.reduce((a, s) => a + (Date.parse(s.to) - Date.parse(s.from)), 0);
+  if (!span) return segments.map(() => 0);
+  const w = segments.map((s) => Math.round(((Date.parse(s.to) - Date.parse(s.from)) / span) * 1000) / 10);
+  if (w.length) w[w.length - 1] = Math.round((100 - w.slice(0, -1).reduce((a, b) => a + b, 0)) * 10) / 10;
+  return w;
+}
+
+// Legend: one row per kind (first-appearance order), minutes summed — the bar stays sequential.
+export function segmentTotals(segments: { kind: string; minutes: number }[]): { kind: string; minutes: number }[] {
+  const out: { kind: string; minutes: number }[] = [];
+  for (const s of segments) {
+    const row = out.find((o) => o.kind === s.kind);
+    if (row) row.minutes += s.minutes;
+    else out.push({ kind: s.kind, minutes: s.minutes });
+  }
+  return out;
+}
+
+type Person = { id: number; name: string } | null | undefined;
+export interface TimelineEvent {
+  kind: string;
+  at: string;
+  backdatedMin?: number;
+  toStatus?: string;
+  actor?: Person;
+  note?: string | null;
+  downtimeEnd?: boolean;
+  user?: Person;
+  by?: Person;
+  from?: Person;
+  keptAsHelper?: boolean;
+}
+export function timelineText(e: TimelineEvent): { title: string; detail: string } {
+  switch (e.kind) {
+    case 'stopped':
+      return { title: 'เครื่องหยุด', detail: e.backdatedMin ? `ผู้แจ้งแก้ย้อนหลัง ${e.backdatedMin} นาที` : '' };
+    case 'status':
+      return { title: repairStatusBadge(e.toStatus).label, detail: e.actor?.name ?? 'ระบบ' };
+    case 'helper':
+      return { title: 'เพิ่มผู้ช่วย', detail: e.by ? `${e.user?.name} · เพิ่มโดย ${e.by.name}` : `${e.user?.name} เข้าร่วมเอง` };
+    case 'primary':
+      return { title: 'เปลี่ยนช่างหลัก', detail: `${e.from?.name ?? '—'} → ${e.user?.name}${e.keptAsHelper ? ' (คนเดิมอยู่ต่อเป็นผู้ช่วย)' : ''} · โดย ${e.by?.name ?? '—'}` };
+    case 'left':
+      return { title: 'ออกจากงาน', detail: e.user?.name ?? '' };
+    default:
+      return { title: e.kind, detail: '' };
+  }
+}
+
+// Board card time line (B9): what a leader needs at a glance per column.
+const PRIORITY_TH: Record<string, string> = { URGENT: 'ด่วน', HIGH: 'สูง', NORMAL: 'ปกติ' };
+const hhmmBkk = (iso: string) => new Date(Date.parse(iso) + BKK_MS).toISOString().slice(11, 16);
+export function boardCardMeta(
+  c: { status: string; impact: string; priority: string; reportedAt: string; stoppedAt: string; lastDoneAt: string | null; reworkCount: number },
+  now: number,
+): string {
+  if (c.status === 'DONE') return `เสร็จ ${c.lastDoneAt ? hhmmBkk(c.lastDoneAt) : '—'}${c.reworkCount ? ` · ตีกลับ ${c.reworkCount} ครั้ง` : ''}`;
+  if (c.impact === 'LINE_STOP') return `เครื่องหยุด · ${minutesLabel(Math.max(0, Math.floor((now - Date.parse(c.stoppedAt)) / 60000)))}`;
+  const p = PRIORITY_TH[c.priority] ?? c.priority;
+  return c.status === 'OPEN' ? `${p} · ${waitLabel(c.reportedAt, now)}` : `${p} · แจ้ง ${hhmmBkk(c.reportedAt)}`;
 }
 
 // Line screen machine tile (B8b) — status comes from the API (utils/lineBoard.machineStatus);

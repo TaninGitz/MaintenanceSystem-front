@@ -1,4 +1,4 @@
-import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
+import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, boardCardMeta, segmentStyle, segmentTotals, segmentWidths, timelineText, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
 
 describe('impacts / actions', () => {
   it('3 impacts with Thai labels (spec §6.3)', () => {
@@ -122,5 +122,62 @@ describe('machineTile (B8b line screen)', () => {
     expect(machineTile('WAIT_CONFIRM', false).label).toBe('รอยืนยัน');
     expect(machineTile('RUNNING', false).label).toBe('เดินปกติ');
     expect(machineTile('X', false).label).toBe('X');
+  });
+});
+
+describe('boardCardMeta (B9 board card time line)', () => {
+  const now = Date.parse('2026-11-21T03:00:00Z'); // 10:00 Bangkok
+  const base = { impact: 'ABNORMAL', priority: 'HIGH', reportedAt: '2026-11-21T02:53:00Z', stoppedAt: '2026-11-21T02:50:00Z', lastDoneAt: null, reworkCount: 0 };
+  it('OPEN: priority · waiting time; Line stop: stopped for', () => {
+    expect(boardCardMeta({ ...base, status: 'OPEN' }, now)).toBe('สูง · รอ 7 นาที');
+    expect(boardCardMeta({ ...base, status: 'OPEN', impact: 'LINE_STOP' }, now)).toBe('เครื่องหยุด · 10 นาที');
+  });
+  it('working / hold: Line stop keeps showing the stop time, others the priority', () => {
+    expect(boardCardMeta({ ...base, status: 'IN_PROGRESS', impact: 'LINE_STOP' }, now)).toBe('เครื่องหยุด · 10 นาที');
+    expect(boardCardMeta({ ...base, status: 'ON_HOLD' }, now)).toBe('สูง · แจ้ง 09:53');
+  });
+  it('DONE: finished time + rework count', () => {
+    expect(boardCardMeta({ ...base, status: 'DONE', lastDoneAt: '2026-11-21T03:42:00Z', reworkCount: 1 }, now)).toBe('เสร็จ 10:42 · ตีกลับ 1 ครั้ง');
+    expect(boardCardMeta({ ...base, status: 'DONE', lastDoneAt: '2026-11-21T02:15:00Z' }, now)).toBe('เสร็จ 09:15');
+  });
+});
+
+describe('detail timing (B9b)', () => {
+  it('segmentStyle: a Thai label + colour per kind', () => {
+    expect(segmentStyle('before_report').label).toBe('หยุด→แจ้ง');
+    expect(segmentStyle('waiting').label).toBe('รอช่าง');
+    expect(segmentStyle('repair').label).toBe('ซ่อม');
+    expect(segmentStyle('hold').label).toBe('รออะไหล่');
+    expect(segmentStyle('returned').label).toBe('รอยืนยัน / ตีกลับ');
+    expect(segmentStyle('x').label).toBe('x');
+  });
+  it('segmentWidths: % of the whole span by real time, summing to 100', () => {
+    const w = segmentWidths([
+      { from: '2026-11-21T00:00:00Z', to: '2026-11-21T00:15:00Z' },
+      { from: '2026-11-21T00:15:00Z', to: '2026-11-21T01:00:00Z' },
+    ]);
+    expect(w).toEqual([25, 75]);
+    expect(segmentWidths([])).toEqual([]);
+  });
+  it('timelineText: one line per event kind', () => {
+    const u = (name: string) => ({ id: 1, name });
+    expect(timelineText({ kind: 'stopped', at: '', backdatedMin: 6 })).toEqual({ title: 'เครื่องหยุด', detail: 'ผู้แจ้งแก้ย้อนหลัง 6 นาที' });
+    expect(timelineText({ kind: 'stopped', at: '', backdatedMin: 0 })).toEqual({ title: 'เครื่องหยุด', detail: '' });
+    expect(timelineText({ kind: 'status', at: '', toStatus: 'ASSIGNED', actor: u('สมชาย'), note: null })).toEqual({ title: 'รับเรื่องแล้ว', detail: 'สมชาย' });
+    expect(timelineText({ kind: 'status', at: '', toStatus: 'CLOSED', actor: null, note: 'x' })).toEqual({ title: 'ปิดงาน', detail: 'ระบบ' });
+    expect(timelineText({ kind: 'helper', at: '', user: u('วีระ'), by: u('สมชาย') })).toEqual({ title: 'เพิ่มผู้ช่วย', detail: 'วีระ · เพิ่มโดย สมชาย' });
+    expect(timelineText({ kind: 'helper', at: '', user: u('วีระ'), by: null })).toEqual({ title: 'เพิ่มผู้ช่วย', detail: 'วีระ เข้าร่วมเอง' });
+    expect(timelineText({ kind: 'primary', at: '', user: u('ธนา'), from: u('สมชาย'), by: u('อนันต์'), keptAsHelper: true })).toEqual({ title: 'เปลี่ยนช่างหลัก', detail: 'สมชาย → ธนา (คนเดิมอยู่ต่อเป็นผู้ช่วย) · โดย อนันต์' });
+    expect(timelineText({ kind: 'left', at: '', user: u('วีระ') })).toEqual({ title: 'ออกจากงาน', detail: 'วีระ' });
+  });
+});
+
+describe('segmentTotals (legend under the time bar)', () => {
+  it('one row per kind, in order of first appearance, minutes summed', () => {
+    expect(segmentTotals([{ kind: 'waiting', minutes: 8 }, { kind: 'repair', minutes: 24 }, { kind: 'returned', minutes: 8 }, { kind: 'waiting', minutes: 2 }, { kind: 'repair', minutes: 2 }])).toEqual([
+      { kind: 'waiting', minutes: 10 },
+      { kind: 'repair', minutes: 26 },
+      { kind: 'returned', minutes: 8 },
+    ]);
   });
 });

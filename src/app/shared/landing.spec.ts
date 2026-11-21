@@ -9,8 +9,10 @@ describe('homeRouteFor (B8: land on the screen each role works in)', () => {
     expect(homeRouteFor(['REQUESTER'])).toBe('/app/line');
     expect(homeRouteFor(['REQUESTER_LEAD'])).toBe('/app/line');
   });
+  it('supervisor → board (B9)', () => {
+    expect(homeRouteFor(['SUPERVISOR'])).toBe('/app/board');
+  });
   it('everyone else stays on home', () => {
-    expect(homeRouteFor(['SUPERVISOR'])).toBeNull();
     expect(homeRouteFor(['ADMIN'])).toBeNull();
     expect(homeRouteFor([])).toBeNull();
   });

@@ -5,7 +5,7 @@ import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { departmentLabel, lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import { ACTION_LABELS, TEAM_ACTIONS, impactLabel, isOnJob, minutesLabel, showDateTime } from '../shared/repair';
+import { ACTION_LABELS, TEAM_ACTIONS, impactLabel, isOnJob, minutesLabel, segmentStyle, segmentTotals, segmentWidths, showDateTime, timelineText } from '../shared/repair';
 import { formatDMY } from '../shared/date-format';
 import { deductedLabel } from '../shared/calendar-day';
 import { RepairDetail } from './repair-types';
@@ -46,6 +46,29 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
             }
           </div>
         }
+
+        <div class="grid animate-fade-up grid-cols-2 gap-3 md:grid-cols-4" aria-label="สรุปเวลา">
+          <div class="rounded-[22px] p-4" [class]="r.downtime?.countsAsDowntime ? 'bg-danger-tint text-danger' : 'card'">
+            <p class="text-xs" [class.text-muted]="!r.downtime?.countsAsDowntime">{{ r.downtime?.countsAsDowntime ? 'Downtime สุทธิ' : 'ระยะเวลาซ่อม' }}</p>
+            <p class="text-2xl font-bold">{{ r.downtime ? minutes(r.downtime.netMin) : '—' }}</p>
+            <p class="text-xs opacity-80">{{ r.downtime?.isFinal ? 'หยุด → ซ่อมเสร็จล่าสุด' : r.downtime ? 'นับถึงตอนนี้' : 'ยกเลิก' }}</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs text-muted">Response time</p>
+            <p class="text-2xl font-bold">{{ r.timing.responseMin == null ? '—' : minutes(r.timing.responseMin) }}</p>
+            <p class="text-xs text-muted">{{ r.firstAssignedAt ? 'แจ้ง ' + hhmm(r.reportedAt) + ' → รับ ' + hhmm(r.firstAssignedAt) : 'ยังไม่มีคนรับ' }}</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs text-muted">Man-hour รวม</p>
+            <p class="text-2xl font-bold">{{ minutes(r.manHourMin) }}</p>
+            <p class="text-xs text-muted">ช่าง {{ r.team.length }} คน</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-xs text-muted">รอบการซ่อม</p>
+            <p class="text-2xl font-bold">{{ r.timing.rounds }} รอบ</p>
+            <p class="text-xs text-muted">{{ r.reworkCount ? 'ตีกลับ ' + r.reworkCount + ' ครั้ง' : 'ไม่มีตีกลับ' }}@if (r.timing.holdMin) { · รออะไหล่ {{ minutes(r.timing.holdMin) }}}</p>
+          </div>
+        </div>
 
         <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
           <div class="flex flex-col gap-5">
@@ -118,6 +141,19 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
                   </div>
                 </div>
                 <p class="mt-2 text-xs text-muted">{{ d.isFinal ? 'เวลาเครื่องหยุด → ซ่อมเสร็จครั้งล่าสุด' : 'ยังไม่ซ่อมเสร็จ — นับถึงตอนนี้' }}@if (!d.countsAsDowntime) { · ไม่นับใน KPI Downtime (ไม่ใช่ Line stop)}</p>
+                @if (r.segments.length) {
+                  <p class="mt-3 text-sm font-semibold">เวลาหายไปตรงไหน <span class="font-normal text-muted">(ตามปฏิทิน)</span></p>
+                  <div class="mt-1.5 flex h-3 w-full overflow-hidden rounded-full bg-soft" aria-label="แถบเวลา">
+                    @for (s of r.segments; track $index) {
+                      <span class="h-full" [class]="seg(s.kind).cls" [style.width.%]="widths[$index]" [attr.title]="seg(s.kind).label + ' ' + minutes(s.minutes)"></span>
+                    }
+                  </div>
+                  <ul class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+                    @for (s of totals; track s.kind) {
+                      <li class="flex items-center gap-1.5"><span class="h-2 w-2 shrink-0 rounded-full" [class]="seg(s.kind).cls"></span>{{ seg(s.kind).label }} <span class="ml-auto text-muted">{{ minutes(s.minutes) }}</span></li>
+                    }
+                  </ul>
+                }
                 @if (d.deducted.length) {
                   <p class="mt-3 text-sm font-semibold">หักออก</p>
                   @for (x of d.deducted; track x.date) {
@@ -131,15 +167,22 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
             }
 
             <section class="card animate-fade-up p-5">
-              <h3 class="mb-3 text-lg font-bold">ประวัติสถานะ</h3>
-              <ol class="relative ml-2 border-l-2 border-line">
-                @for (l of r.statusLogs; track l.id) {
+              <h3 class="mb-3 text-lg font-bold">ประวัติ</h3>
+              <ol class="relative ml-2 border-l-2 border-line" aria-label="ประวัติ">
+                @for (e of r.timeline; track $index) {
                   <li class="mb-3 ml-4">
-                    <span class="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full bg-primary"></span>
-                    <span class="badge" [class]="badge(l.toStatus).cls">{{ badge(l.toStatus).label }}</span>
-                    <span class="ml-1 text-xs text-muted">{{ when(l.at) }} · {{ l.actor?.name || 'ระบบ' }}</span>
-                    @if (l.note) {
-                      <p class="mt-1 text-sm whitespace-pre-line">{{ l.note }}</p>
+                    <span class="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full" [class]="e.kind === 'stopped' ? 'bg-danger' : e.kind === 'status' ? 'bg-primary' : 'bg-line-strong'"></span>
+                    @if (e.kind === 'status') {
+                      <span class="badge" [class]="badge(e.toStatus).cls">{{ text(e).title }}</span>
+                    } @else {
+                      <span class="text-sm font-semibold" [class.text-danger]="e.kind === 'stopped'">{{ text(e).title }}</span>
+                    }
+                    <span class="ml-1 text-xs text-muted">{{ when(e.at) }}@if (text(e).detail) { · {{ text(e).detail }}}</span>
+                    @if (e.note) {
+                      <p class="mt-1 text-sm whitespace-pre-line">{{ e.note }}</p>
+                    }
+                    @if (e.downtimeEnd) {
+                      <p class="mt-1 text-xs font-semibold text-danger">จุดสิ้นสุด Downtime</p>
                     }
                   </li>
                 }
@@ -188,6 +231,15 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   get inJob() {
     return !!this.r && isOnJob(this.r.status, this.r.allowedActions);
   }
+  get widths() {
+    return segmentWidths(this.r?.segments ?? []);
+  }
+  get totals() {
+    return segmentTotals(this.r?.segments ?? []);
+  }
+  seg = segmentStyle;
+  text = timelineText;
+  hhmm = (iso: string | null) => (iso ? showDateTime(iso).slice(-5) : '—');
   label = (a: string) => ACTION_LABELS[a] ?? a;
   mainAction = (a: string) => ['claim', 'start', 'resume', 'done', 'confirm'].includes(a);
   badge = repairStatusBadge;

@@ -27,9 +27,10 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'เมนู',
     links: [
       { path: '/app/home', label: 'Home', labelTh: 'หน้าหลัก', icon: 'home' },
+      { path: '/app/board', label: 'Board', labelTh: 'บอร์ดงานซ่อม', permission: 'repair.assign', icon: 'folder', showOnHome: true },
       { path: '/app/line', label: 'Line', labelTh: 'หน้าไลน์', permission: 'repair.view.dept', icon: 'dashboard', showOnHome: true },
       { path: '/app/queue', label: 'Queue', labelTh: 'คิวงานช่าง', permission: 'repair.work', icon: 'play', showOnHome: true },
-      // B6b basic list/form/detail — the board (B9) will join this group.
+      // B6b list / form / detail
       { path: '/app/repairs', label: 'Repairs', labelTh: 'ใบแจ้งซ่อม', permission: ['repair.create', 'repair.view.dept', 'repair.view.all'], icon: 'wrench', showOnHome: true },
       // แผนก = user.manage (ADMIN), ไลน์ = master.manage (SUP+ADMIN) — either opens the page (B3).
       { path: '/app/master', label: 'Master data', permission: ['user.manage', 'master.manage'], icon: 'building' },

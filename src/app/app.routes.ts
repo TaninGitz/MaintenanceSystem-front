@@ -37,6 +37,8 @@ export const routes: Routes = [
       { path: 'repairs', loadComponent: () => import('./repair/repair-list.component').then((m) => m.RepairListComponent) },
       { path: 'repairs/new', loadComponent: () => import('./repair/repair-new.component').then((m) => m.RepairNewComponent) },
       { path: 'repairs/:id', loadComponent: () => import('./repair/repair-detail.component').then((m) => m.RepairDetailComponent) },
+      // Leader / supervisor board (B9a)
+      { path: 'board', loadComponent: () => import('./repair/repair-board.component').then((m) => m.RepairBoardComponent) },
       // Line tablet (B8b)
       { path: 'line', loadComponent: () => import('./repair/line-board.component').then((m) => m.LineBoardComponent) },
       // Technician screens (B8a, phone-first)
