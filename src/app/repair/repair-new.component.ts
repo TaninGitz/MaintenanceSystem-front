@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
@@ -28,10 +28,26 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
   template: `
     <div class="mx-auto flex max-w-2xl flex-col gap-4">
       <div class="flex animate-fade-up items-center gap-3">
-        <a routerLink="/app/repairs" class="btn-ghost h-10 w-10 p-0" aria-label="กลับ">‹</a>
+        <a [routerLink]="backLink" class="btn-ghost h-10 w-10 p-0" aria-label="กลับ">‹</a>
         <h2 class="page-title">แจ้งซ่อม</h2>
       </div>
 
+      @if (created; as c) {
+        <section class="card animate-fade-up p-8 text-center" aria-label="แจ้งซ่อมเรียบร้อย">
+          <p class="text-2xl font-bold text-success-ink">แจ้งซ่อมเรียบร้อย</p>
+          <p class="mt-2 font-mono text-3xl font-bold">{{ c.code }}</p>
+          <p class="mt-2 text-muted">ติดตามสถานะได้ที่{{ fromLine ? 'หน้าไลน์' : 'หน้ารายละเอียดใบ' }}</p>
+          @if (c.photoNote) {
+            <p class="mt-3 rounded-2xl bg-warn-tint px-4 py-2 text-sm text-warn-ink">{{ c.photoNote }}</p>
+          }
+          <div class="mt-6 grid gap-2" [class.sm:grid-cols-2]="fromLine">
+            @if (fromLine) {
+              <a class="btn-primary h-12" routerLink="/app/line">กลับหน้าไลน์</a>
+            }
+            <a class="h-12" [class]="fromLine ? 'btn-ghost' : 'btn-primary'" [routerLink]="['/app/repairs', c.id]">ดูใบแจ้งซ่อม</a>
+          </div>
+        </section>
+      } @else {
       <form class="card animate-fade-up space-y-5 p-5" (ngSubmit)="submit()">
         <div class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">เครื่องจักร <span class="text-danger">*</span></span>
@@ -130,10 +146,11 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
         </div>
 
         <div class="flex justify-end gap-2 pt-2">
-          <a routerLink="/app/repairs" class="btn-ghost">ยกเลิก</a>
+          <a [routerLink]="backLink" class="btn-ghost">ยกเลิก</a>
           <button type="submit" class="btn-primary" [disabled]="saving">{{ saving ? 'กำลังส่ง...' : 'ส่งใบแจ้งซ่อม' }}</button>
         </div>
       </form>
+      }
     </div>
   `,
 })
@@ -157,8 +174,15 @@ export class RepairNewComponent implements OnInit {
   photos: File[] = [];
   previews: string[] = [];
   saving = false;
+  created: { id: number; code: string; photoNote: string } | null = null; // success screen (mockup, B8b)
+  // opened from the line screen (B8b) → back / cancel / done go there
+  readonly fromLine: boolean;
+  readonly backLink: string;
 
-  constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router) {}
+  constructor(private http: HttpClient, private route: ActivatedRoute) {
+    this.fromLine = route.snapshot.queryParamMap.get('from') === 'line';
+    this.backLink = this.fromLine ? '/app/line' : '/app/repairs';
+  }
 
   get machineOptions(): SearchableOption[] {
     return this.machines.map((m) => ({ id: m.id, label: `${m.code} · ${m.name}`, sublabel: lineLabel(m.line) }));
@@ -261,8 +285,8 @@ export class RepairNewComponent implements OnInit {
           photoNote = ` (แต่แนบรูปไม่สำเร็จ: ${e?.error?.message || e?.message || 'ลองแนบใหม่ที่หน้ารายละเอียด'})`;
         }
       }
-      await AppSwal.fire({ title: `ส่งใบแจ้งซ่อมแล้ว ${res.result.code}`, text: photoNote || undefined, icon: photoNote ? 'warning' : 'success', timer: photoNote ? undefined : 1600, showConfirmButton: !!photoNote });
-      this.router.navigate(['/app/repairs', res.result.id]);
+      this.saving = false;
+      this.created = { id: res.result.id, code: res.result.code, photoNote: photoNote ? 'ส่งใบแล้ว' + photoNote : '' };
     } catch (err: any) {
       this.saving = false;
       const open: OpenReq[] = err.error?.openRequests ?? [];

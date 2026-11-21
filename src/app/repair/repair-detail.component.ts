@@ -1,104 +1,26 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 import config from '../../config';
-import AppSwal, { DangerSwal } from '../shared/swal-theme';
-import { ModalComponent } from '../shared/modal/modal.component';
+import AppSwal from '../shared/swal-theme';
 import { departmentLabel, lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import {
-  ACTION_LABELS,
-  ComponentNode,
-  PRIORITY_OPTIONS,
-  TEAM_ACTIONS,
-  TeamMember,
-  componentPaths,
-  helperChoices,
-  impactLabel,
-  memberRole,
-  minutesLabel,
-  showDateTime,
-  switchWarning,
-} from '../shared/repair';
-import { MAX_PHOTOS, photosForm } from './photo-compress';
+import { ACTION_LABELS, TEAM_ACTIONS, impactLabel, isOnJob, minutesLabel, showDateTime } from '../shared/repair';
 import { formatDMY } from '../shared/date-format';
-import { DayReason, deductedLabel } from '../shared/calendar-day';
+import { deductedLabel } from '../shared/calendar-day';
+import { RepairDetail } from './repair-types';
+import { RepairActionsComponent } from './repair-actions.component';
+import { RepairTeamCardComponent } from './repair-team-card.component';
 
-interface Ref { id: number; name: string; employeeCode?: string }
-interface Code { id: number; code: string; name: string; status?: string }
-interface Detail {
-  id: number;
-  code: string;
-  status: string;
-  impact: string;
-  priority: string;
-  stoppedAt: string;
-  reportedAt: string;
-  firstAssignedAt: string | null;
-  lastDoneAt: string | null;
-  closedAt: string | null;
-  updatedAt: string;
-  machineId: number;
-  detail: string | null;
-  symptomOther: string | null;
-  causeOther: string | null;
-  actionOther: string | null;
-  prevention: string | null;
-  holdReason: string | null;
-  reworkCount: number;
-  actualComponentId: number | null;
-  causeCodeId: number | null;
-  actionCodeId: number | null;
-  machine: { code: string; name: string };
-  line: { code: string; name: string; status: string };
-  department: { code: string; name: string; status: string } | null;
-  reportedBy: Ref;
-  closedBy: Ref | null;
-  primaryTech: Ref | null;
-  symptomCode: Code | null;
-  causeCode: Code | null;
-  actionCode: Code | null;
-  reportedComponent: { name: string } | null;
-  actualComponent: { name: string } | null;
-  statusLogs: { id: number; fromStatus: string | null; toStatus: string; at: string; note: string | null; actor: Ref | null }[];
-  attachments: { id: number; stage: string }[];
-  downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
-  team: TeamMember[];
-  manHourMin: number;
-  myActiveWork: { requestId: number; code: string; startedAt: string } | null;
-  allowedActions: string[];
-}
-type Tech = { id: number; name: string; employeeCode: string };
 const TEAM = new Set<string>(TEAM_ACTIONS);
 
-interface DoneForm {
-  actualComponentId: number | null;
-  causeCodeId: number | null;
-  causeOther: string;
-  actionCodeId: number | null;
-  actionOther: string;
-  prevention: string;
-}
-
-const OTHER = -1;
-const SIMPLE_CONFIRM: Record<string, string> = {
-  claim: 'รับงานนี้ — คุณจะเป็นช่างหลัก',
-  start: 'เริ่มซ่อมงานนี้ — เริ่มจับเวลาของคุณ',
-  resume: 'กลับมาซ่อมต่อ — เริ่มจับเวลาของคุณ',
-  confirm: 'ยืนยันว่าเครื่องใช้งานได้แล้ว — ปิดงาน',
-  join: 'เข้าร่วมงานนี้ในฐานะผู้ช่วย',
-  leave: 'ออกจากงานนี้ — เวลาที่ทำไปแล้วยังนับอยู่',
-};
-const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ / ผู้รับเหมา — ระบุสิ่งที่รอ', rework: 'เหตุผลที่ตีกลับ', cancel: 'เหตุผลที่ยกเลิก' };
-
-// รายละเอียดใบแจ้งซ่อม (B6b, basic) — info, Downtime (2 values + deducted days), result,
-// photos, status timeline and the buttons the API allows (repairFlow.allowedActions).
+// รายละเอียดใบแจ้งซ่อม (B6b) — info, Downtime (2 values + deducted days), result, photos,
+// team (B7), status timeline and the buttons the API allows (repairFlow.allowedActions).
+// Actions + modals live in app-repair-actions (shared with the job page, B8a).
 @Component({
   selector: 'app-repair-detail',
   standalone: true,
-  imports: [FormsModule, RouterLink, ModalComponent],
+  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent],
   template: `
     @if (r; as r) {
       <div class="flex flex-col gap-4">
@@ -110,12 +32,15 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
           @if (r.reworkCount) {
             <span class="badge bg-danger-tint text-danger">ตีกลับ {{ r.reworkCount }} ครั้ง</span>
           }
+          @if (inJob) {
+            <a class="btn-ghost ml-auto h-10 px-4 text-sm" [routerLink]="['/app/job', r.id]">เปิดหน้ากำลังซ่อม →</a>
+          }
         </div>
 
         @if (topActions.length) {
           <div class="flex animate-fade-up flex-wrap gap-2" aria-label="การดำเนินการ">
             @for (a of topActions; track a) {
-              <button type="button" class="h-11 px-5 text-sm" [class]="mainAction(a) ? 'btn-primary' : a === 'cancel' || a === 'rework' ? 'btn-ghost text-danger' : 'btn-ghost'" (click)="run(a)">
+              <button type="button" class="h-11 px-5 text-sm" [class]="mainAction(a) ? 'btn-primary' : a === 'cancel' || a === 'rework' ? 'btn-ghost text-danger' : 'btn-ghost'" (click)="acts.run(a)">
                 {{ label(a) }}
               </button>
             }
@@ -175,39 +100,8 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
           </div>
 
           <div class="flex flex-col gap-5">
-            @if (r.team.length || can('join')) {
-              <section class="card animate-fade-up p-5" aria-label="ช่างในงาน">
-                <div class="mb-3 flex items-baseline justify-between gap-2">
-                  <h3 class="text-lg font-bold">ช่างในงาน</h3>
-                  <span class="text-sm text-muted">Man-hour รวม <span class="font-bold text-ink">{{ minutes(r.manHourMin) }}</span></span>
-                </div>
-                @for (m of r.team; track m.user.id) {
-                  <div class="flex items-center gap-2 border-t border-line py-2 text-sm" [class.opacity-60]="!m.active">
-                    <span class="h-2.5 w-2.5 shrink-0 rounded-full" [class]="m.working ? 'bg-success-dot' : 'bg-line'" [attr.title]="m.working ? 'กำลังทำ' : null"></span>
-                    <span class="min-w-0 flex-1 truncate">{{ m.user.name }}@if (m.working) {<span class="text-success-ink"> · กำลังทำ</span>}</span>
-                    <span class="badge" [class]="role(m).cls">{{ role(m).label }}</span>
-                    <span class="w-20 text-right text-muted">{{ minutes(m.manMin) }}</span>
-                    @if (can('removeHelper') && m.active && m.role === 'HELPER') {
-                      <button type="button" class="btn-ghost h-8 w-8 p-0 text-danger" [attr.aria-label]="'เอา ' + m.user.name + ' ออก'" (click)="removeHelper(m)">×</button>
-                    }
-                  </div>
-                }
-                @if (!r.team.length) {
-                  <p class="text-sm text-muted">ยังไม่มีช่างในงาน</p>
-                }
-                @if (teamActions.length) {
-                  <div class="mt-3 flex flex-wrap gap-2">
-                    @for (a of teamActions; track a) {
-                      <button type="button" class="h-10 px-4 text-sm" [class]="a === 'startWork' ? 'btn-primary' : a === 'leave' ? 'btn-ghost text-danger' : 'btn-ghost'" (click)="run(a)">{{ label(a) }}</button>
-                    }
-                  </div>
-                }
-                @if (r.myActiveWork && r.myActiveWork.requestId !== r.id) {
-                  <p class="mt-3 rounded-2xl bg-hold-tint px-3 py-2 text-xs text-hold-ink">
-                    ตอนนี้คุณกำลังทำ <a class="font-semibold underline" [routerLink]="['/app/repairs', r.myActiveWork.requestId]">{{ r.myActiveWork.code }}</a>
-                  </p>
-                }
-              </section>
+            @if (r.team.length || r.allowedActions.includes('join')) {
+              <app-repair-team-card [r]="r" (act)="acts.run($event)" (remove)="acts.removeHelper($event)" />
             }
 
             @if (r.downtime; as d) {
@@ -255,117 +149,7 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
         </div>
       </div>
 
-      <app-modal [open]="modal === 'reason'" [title]="label(action)" (close)="modal = null">
-        <form class="space-y-3" (ngSubmit)="submitReason()">
-          <label class="flex flex-col gap-1.5">
-            <span class="text-sm font-semibold">{{ reasonLabel }} <span class="text-danger">*</span></span>
-            <textarea class="field min-h-[90px] py-3" name="reason" maxlength="1000" [(ngModel)]="reason"></textarea>
-          </label>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
-            <button type="submit" class="btn-primary" [disabled]="busy">บันทึก</button>
-          </div>
-        </form>
-      </app-modal>
-
-      <app-modal [open]="modal === 'assign'" [title]="r.primaryTech ? 'เปลี่ยนช่างหลัก / โอนงาน' : 'มอบหมายช่างหลัก'" (close)="modal = null">
-        <form class="space-y-3" (ngSubmit)="send({ action: 'assign', techId, keepAsHelper })">
-          <select class="field" name="tech" [(ngModel)]="techId" aria-label="ช่าง">
-            <option [ngValue]="null" disabled>— เลือกช่าง —</option>
-            @for (t of technicians; track t.id) {
-              <option [ngValue]="t.id" [disabled]="t.id === r.primaryTech?.id">{{ t.name }} ({{ t.employeeCode }}){{ techNote(t.id) }}</option>
-            }
-          </select>
-          @if (r.primaryTech) {
-            <label class="flex items-start gap-2 text-sm">
-              <input type="checkbox" class="mt-1" name="keep" [(ngModel)]="keepAsHelper" />
-              <span>ให้ <b>{{ r.primaryTech.name }}</b> อยู่ต่อเป็นผู้ช่วย<br /><span class="text-xs text-muted">ไม่ติ๊ก = โอนงาน: คนเดิมออกจากงานและหยุดจับเวลา (ประวัติและ Man-hour ยังอยู่)</span></span>
-            </label>
-          }
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
-            <button type="submit" class="btn-primary" [disabled]="busy || !techId">บันทึก</button>
-          </div>
-        </form>
-      </app-modal>
-
-      <app-modal [open]="modal === 'addHelper'" title="เพิ่มผู้ช่วย" (close)="modal = null">
-        <form class="space-y-3" (ngSubmit)="send({ action: 'addHelper', techId })">
-          <select class="field" name="helper" [(ngModel)]="techId" aria-label="ผู้ช่วย">
-            <option [ngValue]="null" disabled>— เลือกช่าง —</option>
-            @for (t of helperOptions; track t.id) {
-              <option [ngValue]="t.id">{{ t.name }} ({{ t.employeeCode }})</option>
-            }
-          </select>
-          @if (!helperOptions.length) {
-            <p class="text-xs text-muted">ช่างทุกคนอยู่ในงานนี้แล้ว</p>
-          }
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
-            <button type="submit" class="btn-primary" [disabled]="busy || !techId">เพิ่ม</button>
-          </div>
-        </form>
-      </app-modal>
-
-      <app-modal [open]="modal === 'priority'" title="ปรับ Priority" (close)="modal = null">
-        <form class="space-y-3" (ngSubmit)="send({ action: 'priority', priority })">
-          <select class="field" name="priority" [(ngModel)]="priority" aria-label="Priority">
-            @for (p of priorities; track p.key) {
-              <option [ngValue]="p.key">{{ p.label }}</option>
-            }
-          </select>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
-            <button type="submit" class="btn-primary" [disabled]="busy">บันทึก</button>
-          </div>
-        </form>
-      </app-modal>
-
-      <app-modal [open]="modal === 'done'" [title]="action === 'done' ? 'บันทึกซ่อมเสร็จ' : 'แก้ข้อมูลซ่อม'" (close)="modal = null">
-        <form class="space-y-3" (ngSubmit)="submitDone()">
-          <label class="flex flex-col gap-1.5">
-            <span class="text-sm font-semibold">จุดเสียจริง <span class="text-danger">*</span></span>
-            <select class="field" name="actual" [(ngModel)]="done.actualComponentId" (ngModelChange)="loadDoneCodes()">
-              <option [ngValue]="null" disabled>— เลือก Component —</option>
-              @for (c of components; track c.id) {
-                <option [ngValue]="c.id">{{ c.label }}</option>
-              }
-            </select>
-            @if (!components.length) {
-              <span class="text-xs text-danger">เครื่องนี้ยังไม่มี Component — ให้ Supervisor เพิ่มที่ Master data ก่อน</span>
-            }
-          </label>
-          @for (g of doneGroups; track g.key) {
-            <div class="flex flex-col gap-1.5">
-              <label class="text-sm font-semibold" [attr.for]="'code-' + g.key">{{ g.label }} <span class="text-danger">*</span></label>
-              <select class="field" [id]="'code-' + g.key" [name]="g.key" [(ngModel)]="done[g.codeKey]">
-                <option [ngValue]="null" disabled>— เลือก{{ g.label }} —</option>
-                @for (c of doneCodes[g.key]; track c.id) {
-                  <option [ngValue]="c.id">{{ c.name }}</option>
-                }
-                <option [ngValue]="OTHER">อื่นๆ (พิมพ์เอง)</option>
-              </select>
-              @if (done[g.codeKey] === OTHER) {
-                <input class="field" [name]="g.key + 'Other'" maxlength="200" [(ngModel)]="done[g.otherKey]" [placeholder]="'ระบุ' + g.label" />
-              }
-            </div>
-          }
-          <label class="flex flex-col gap-1.5">
-            <span class="text-sm font-semibold">มาตรการป้องกันการเกิดซ้ำ</span>
-            <textarea class="field min-h-[70px] py-3" name="prevention" maxlength="1000" [(ngModel)]="done.prevention"></textarea>
-          </label>
-          @if (action === 'done') {
-            <label class="flex flex-col gap-1.5">
-              <span class="text-sm font-semibold">รูปหลังซ่อม <span class="font-normal text-muted">(ไม่เกิน {{ maxPhotos }} รูป)</span></span>
-              <input type="file" class="text-sm" accept="image/*" multiple (change)="pickDonePhotos($event)" />
-            </label>
-          }
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
-            <button type="submit" class="btn-primary" [disabled]="busy">{{ action === 'done' ? 'ซ่อมเสร็จ' : 'บันทึก' }}</button>
-          </div>
-        </form>
-      </app-modal>
+      <app-repair-actions #acts [r]="r" (changed)="load()" />
     } @else if (notFound) {
       <div class="card mx-auto max-w-lg p-6">
         <h2 class="page-title">ไม่พบใบแจ้งซ่อม</h2>
@@ -378,28 +162,9 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
   `,
 })
 export class RepairDetailComponent implements OnInit, OnDestroy {
-  readonly OTHER = OTHER;
-  readonly priorities = PRIORITY_OPTIONS;
-  readonly maxPhotos = MAX_PHOTOS;
-  readonly doneGroups = [
-    { key: 'CAUSE', label: 'สาเหตุ', codeKey: 'causeCodeId', otherKey: 'causeOther' },
-    { key: 'ACTION', label: 'การแก้ไข', codeKey: 'actionCodeId', otherKey: 'actionOther' },
-  ] as const;
-  r: Detail | null = null;
+  r: RepairDetail | null = null;
   notFound = false;
   photoUrls: { id: number; stage: string; url: string }[] = [];
-  modal: 'reason' | 'assign' | 'addHelper' | 'priority' | 'done' | null = null;
-  action = '';
-  reason = '';
-  busy = false;
-  technicians: Tech[] = [];
-  techId: number | null = null;
-  keepAsHelper = false;
-  priority = 'NORMAL';
-  components: { id: number; label: string; componentTypeId: number | null }[] = [];
-  doneCodes: Record<string, Code[]> = { CAUSE: [], ACTION: [] };
-  done: DoneForm = { actualComponentId: null, causeCodeId: null, causeOther: '', actionCodeId: null, actionOther: '', prevention: '' };
-  donePhotos: File[] = [];
   private id = 0;
 
   constructor(private http: HttpClient, private route: ActivatedRoute) {}
@@ -416,24 +181,12 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   get deptText() {
     return departmentLabel(this.r?.department);
   }
-  get reasonLabel() {
-    return REASON_LABEL[this.action] ?? 'เหตุผล';
-  }
   get topActions() {
     return this.r?.allowedActions.filter((a) => !TEAM.has(a)) ?? [];
   }
-  // removeHelper is a per-row × button, not a card button
-  get teamActions() {
-    return this.r?.allowedActions.filter((a) => TEAM.has(a) && a !== 'removeHelper') ?? [];
-  }
-  get helperOptions() {
-    return helperChoices(this.technicians, this.r?.team ?? []);
-  }
-  can = (a: string) => !!this.r?.allowedActions.includes(a);
-  role = memberRole;
-  techNote(id: number) {
-    const m = this.r?.team.find((x) => x.active && x.user.id === id);
-    return m?.role === 'PRIMARY' ? ' — ช่างหลักปัจจุบัน' : m?.role === 'HELPER' ? ' — ผู้ช่วย' : '';
+  // I'm on the team of a job that still needs work → offer the mobile job page
+  get inJob() {
+    return !!this.r && isOnJob(this.r.status, this.r.allowedActions);
   }
   label = (a: string) => ACTION_LABELS[a] ?? a;
   mainAction = (a: string) => ['claim', 'start', 'resume', 'done', 'confirm'].includes(a);
@@ -454,14 +207,14 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   }
 
   load() {
-    this.http.get<{ result: Detail }>(`${config.apiServer}/api/repair/${this.id}`).subscribe({
+    this.http.get<{ result: RepairDetail }>(`${config.apiServer}/api/repair/${this.id}`).subscribe({
       next: (res) => {
         this.r = res.result;
         this.loadPhotos();
       },
       error: (err) => {
         if (err.status === 404) this.notFound = true;
-        else this.error(err, 'โหลดข้อมูลไม่สำเร็จ');
+        else AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || 'โหลดข้อมูลไม่สำเร็จ', icon: 'error' });
       },
     });
   }
@@ -474,129 +227,5 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
         next: (blob) => (this.photoUrls = [...this.photoUrls, { id: a.id, stage: a.stage, url: URL.createObjectURL(blob) }].sort((x, y) => x.id - y.id)),
       });
     }
-  }
-
-  async run(a: string) {
-    this.action = a;
-    const warn = switchWarning(a, this.r!.myActiveWork, this.r!.id);
-    if (SIMPLE_CONFIRM[a] || warn) {
-      const text = [SIMPLE_CONFIRM[a], warn].filter(Boolean).join('\n\n');
-      const r = await AppSwal.fire({ title: this.label(a), text, icon: warn ? 'warning' : 'question', showCancelButton: true, confirmButtonText: this.label(a), cancelButtonText: 'ยกเลิก' });
-      if (r.isConfirmed) this.send({ action: a });
-    } else if (a === 'stopWork') {
-      this.send({ action: a });
-    } else if (REASON_LABEL[a]) {
-      this.reason = '';
-      this.modal = 'reason';
-    } else if (a === 'assign' || a === 'addHelper') {
-      this.techId = null;
-      this.keepAsHelper = false;
-      this.http.get<{ results: Tech[] }>(`${config.apiServer}/api/repair/technicians`).subscribe({
-        next: (res) => {
-          this.technicians = res.results;
-          this.modal = a as 'assign' | 'addHelper';
-        },
-        error: (err) => this.error(err, 'โหลดรายชื่อช่างไม่สำเร็จ'),
-      });
-    } else if (a === 'priority') {
-      this.priority = this.r!.priority;
-      this.modal = 'priority';
-    } else if (a === 'done' || a === 'editDone') {
-      this.openDone();
-    }
-  }
-
-  async removeHelper(m: TeamMember) {
-    const r = await DangerSwal.fire({ title: 'เอาผู้ช่วยออก', text: `เอา ${m.user.name} ออกจากงานนี้ — เวลาที่ทำไปแล้วยังนับอยู่`, showCancelButton: true, confirmButtonText: 'เอาออก', cancelButtonText: 'ยกเลิก' });
-    if (r.isConfirmed) {
-      this.action = 'removeHelper';
-      this.send({ action: 'removeHelper', techId: m.user.id });
-    }
-  }
-
-  submitReason() {
-    this.send({ action: this.action, reason: this.reason });
-  }
-
-  private openDone() {
-    const r = this.r!;
-    this.donePhotos = [];
-    this.done = {
-      actualComponentId: r.actualComponentId,
-      causeCodeId: r.causeCodeId ?? (r.causeOther ? OTHER : null),
-      causeOther: r.causeOther ?? '',
-      actionCodeId: r.actionCodeId ?? (r.actionOther ? OTHER : null),
-      actionOther: r.actionOther ?? '',
-      prevention: r.prevention ?? '',
-    };
-    this.http.get<{ results: ComponentNode[] }>(`${config.apiServer}/api/component/list`, { params: { machineId: String(r.machineId) } }).subscribe({
-      next: (res) => {
-        this.components = componentPaths(res.results);
-        this.loadDoneCodes();
-        this.modal = 'done';
-      },
-      error: (err) => this.error(err, 'โหลด Component ไม่สำเร็จ'),
-    });
-  }
-
-  // cause / action dropdowns follow the actual component's type (B4c pickOptions)
-  loadDoneCodes() {
-    const typeId = this.components.find((c) => c.id === this.done.actualComponentId)?.componentTypeId;
-    for (const g of this.doneGroups) {
-      const params: Record<string, string> = { pick: '1', group: g.key };
-      if (typeId) params['componentTypeId'] = String(typeId);
-      this.http.get<{ results: Code[] }>(`${config.apiServer}/api/failure-code/list`, { params }).subscribe({
-        next: (res) => {
-          this.doneCodes = { ...this.doneCodes, [g.key]: res.results };
-          const cur = this.done[g.codeKey];
-          if (cur != null && cur !== OTHER && !res.results.some((c) => c.id === cur)) this.done[g.codeKey] = null;
-        },
-      });
-    }
-  }
-
-  pickDonePhotos(ev: Event) {
-    this.donePhotos = Array.from((ev.target as HTMLInputElement).files ?? []).filter((f) => f.type.startsWith('image/')).slice(0, MAX_PHOTOS);
-  }
-
-  async submitDone() {
-    const d = this.done;
-    const body: Record<string, unknown> = { action: this.action, updatedAt: this.r!.updatedAt, actualComponentId: d.actualComponentId, prevention: d.prevention };
-    for (const g of this.doneGroups) {
-      body[g.codeKey] = d[g.codeKey] === OTHER ? null : d[g.codeKey];
-      body[g.otherKey] = d[g.codeKey] === OTHER ? d[g.otherKey] : null;
-    }
-    const ok = await this.send(body);
-    if (ok && this.action === 'done' && this.donePhotos.length) {
-      try {
-        await firstValueFrom(this.http.post(`${config.apiServer}/api/repair/${this.id}/attachment?stage=DONE`, await photosForm(this.donePhotos)));
-        this.load();
-      } catch (e: any) {
-        AppSwal.fire({ title: 'ซ่อมเสร็จแล้ว แต่แนบรูปไม่สำเร็จ', text: e?.error?.message || e?.message, icon: 'warning' });
-      }
-    }
-  }
-
-  async send(body: Record<string, any>): Promise<boolean> {
-    this.busy = true;
-    try {
-      const res = await firstValueFrom(this.http.post<{ stopped?: string[] }>(`${config.apiServer}/api/repair/${this.id}/action`, body));
-      this.modal = null;
-      const stopped = res?.stopped ?? [];
-      if (stopped.length) AppSwal.fire({ title: 'บันทึกแล้ว', text: `หยุดเวลางาน ${stopped.join(', ')} แล้ว`, icon: 'success', timer: 2200, showConfirmButton: false });
-      else AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1100, showConfirmButton: false });
-      this.load();
-      return true;
-    } catch (err: any) {
-      this.error(err, 'บันทึกไม่สำเร็จ');
-      if (err.status === 409 || err.status === 403) this.load(); // someone else moved it — show the fresh state
-      return false;
-    } finally {
-      this.busy = false;
-    }
-  }
-
-  private error(err: { error?: { message?: string; error?: string } }, fallback: string) {
-    AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || err.error?.error || fallback, icon: 'error' });
   }
 }

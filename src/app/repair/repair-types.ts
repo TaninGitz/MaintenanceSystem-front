@@ -1,0 +1,70 @@
+// Shapes returned by GET /api/repair/:id (shared by the detail page, the technician job page
+// and the shared repair components — B8a).
+import { DayReason } from '../shared/calendar-day';
+import { TeamMember } from '../shared/repair';
+
+export interface Ref {
+  id: number;
+  name: string;
+  employeeCode?: string;
+}
+export interface Code {
+  id: number;
+  code: string;
+  name: string;
+  status?: string;
+}
+export type Tech = { id: number; name: string; employeeCode: string };
+
+export interface RepairDetail {
+  id: number;
+  code: string;
+  status: string;
+  impact: string;
+  priority: string;
+  stoppedAt: string;
+  reportedAt: string;
+  firstAssignedAt: string | null;
+  lastDoneAt: string | null;
+  closedAt: string | null;
+  updatedAt: string;
+  machineId: number;
+  detail: string | null;
+  symptomOther: string | null;
+  causeOther: string | null;
+  actionOther: string | null;
+  prevention: string | null;
+  holdReason: string | null;
+  reworkCount: number;
+  actualComponentId: number | null;
+  causeCodeId: number | null;
+  actionCodeId: number | null;
+  machine: { code: string; name: string };
+  line: { code: string; name: string; status: string };
+  department: { code: string; name: string; status: string } | null;
+  reportedBy: Ref;
+  closedBy: Ref | null;
+  primaryTech: Ref | null;
+  symptomCode: Code | null;
+  causeCode: Code | null;
+  actionCode: Code | null;
+  reportedComponent: { name: string } | null;
+  actualComponent: { name: string } | null;
+  statusLogs: { id: number; fromStatus: string | null; toStatus: string; at: string; note: string | null; actor: Ref | null }[];
+  attachments: { id: number; stage: string }[];
+  downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
+  team: TeamMember[];
+  manHourMin: number;
+  myActiveWork: { requestId: number; code: string; startedAt: string } | null;
+  allowedActions: string[];
+}
+
+// Output of the done form = the action body fields (OTHER already mapped to free text).
+export interface DoneFields {
+  actualComponentId: number | null;
+  causeCodeId: number | null;
+  causeOther: string | null;
+  actionCodeId: number | null;
+  actionOther: string | null;
+  prevention: string;
+}

@@ -1,4 +1,7 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
+import { AuthService } from './services/auth.service';
+import { homeRouteFor } from './shared/landing';
 import { authGuard } from './guards/auth.guard';
 import { HomeRedirectComponent } from './home-redirect/home-redirect.component';
 import { SignInComponent } from './sign-in/sign-in.component';
@@ -25,7 +28,8 @@ export const routes: Routes = [
     component: MainLayoutComponent,
     canActivate: [authGuard],
     children: [
-      { path: '', redirectTo: 'home', pathMatch: 'full' },
+      // /app → the screen each role works in (B8: technician queue / line screen), else home
+      { path: '', pathMatch: 'full', redirectTo: () => homeRouteFor(inject(AuthService).currentUser?.roles ?? []) ?? '/app/home' },
       { path: 'home', component: HomeComponent },
       // Lazy: setup screens used by a few people shouldn't weigh on the line tablets' first load.
       { path: 'master', loadComponent: () => import('./master/master-page.component').then((m) => m.MasterPageComponent) },
@@ -33,6 +37,11 @@ export const routes: Routes = [
       { path: 'repairs', loadComponent: () => import('./repair/repair-list.component').then((m) => m.RepairListComponent) },
       { path: 'repairs/new', loadComponent: () => import('./repair/repair-new.component').then((m) => m.RepairNewComponent) },
       { path: 'repairs/:id', loadComponent: () => import('./repair/repair-detail.component').then((m) => m.RepairDetailComponent) },
+      // Line tablet (B8b)
+      { path: 'line', loadComponent: () => import('./repair/line-board.component').then((m) => m.LineBoardComponent) },
+      // Technician screens (B8a, phone-first)
+      { path: 'queue', loadComponent: () => import('./repair/tech-queue.component').then((m) => m.TechQueueComponent) },
+      { path: 'job/:id', loadComponent: () => import('./repair/tech-job.component').then((m) => m.TechJobComponent) },
       { path: 'calendar', loadComponent: () => import('./calendar/calendar-page.component').then((m) => m.CalendarPageComponent) },
       { path: 'audit-log', loadComponent: () => import('./audit-log/audit-log-list.component').then((m) => m.AuditLogListComponent) },
     ],

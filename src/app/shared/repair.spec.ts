@@ -1,4 +1,4 @@
-import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, componentPaths, helperChoices, memberRole, switchWarning, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
+import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
 
 describe('impacts / actions', () => {
   it('3 impacts with Thai labels (spec §6.3)', () => {
@@ -93,5 +93,34 @@ describe('team (B7)', () => {
     const techs = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }];
     const team = [{ user: { id: 1 }, active: true }, { user: { id: 3 }, active: false }];
     expect(helperChoices(techs, team).map((t) => t.id)).toEqual([2, 3]);
+  });
+});
+
+describe('job page helpers (B8a)', () => {
+  it('isOnJob: I am in the job and it still needs work (from allowedActions)', () => {
+    expect(isOnJob('ASSIGNED', ['addHelper', 'start'])).toBe(true); // primary
+    expect(isOnJob('IN_PROGRESS', ['leave', 'startWork'])).toBe(true); // helper
+    expect(isOnJob('ON_HOLD', ['addHelper', 'resume'])).toBe(true);
+    expect(isOnJob('IN_PROGRESS', ['addHelper', 'assign', 'join', 'priority'])).toBe(false); // leader not in job
+    expect(isOnJob('DONE', ['editDone'])).toBe(false);
+    expect(isOnJob('OPEN', ['claim'])).toBe(false);
+  });
+  it('waitLabel: time since report, minutes → ชม.', () => {
+    const now = Date.parse('2026-11-21T10:00:00Z');
+    expect(waitLabel('2026-11-21T09:53:00Z', now)).toBe('รอ 7 นาที');
+    expect(waitLabel('2026-11-21T07:36:00Z', now)).toBe('รอ 2 ชม. 24 นาที');
+    expect(waitLabel('2026-11-21T10:00:30Z', now)).toBe('รอ 0 นาที'); // clock skew → never negative
+  });
+});
+
+describe('machineTile (B8b line screen)', () => {
+  it('4 kinds, Line stop always red (spec §10)', () => {
+    expect(machineTile('STOPPED', false)).toEqual({ label: 'หยุด', cls: 'bg-danger text-white' });
+    expect(machineTile('STOPPED', true).label).toBe('หยุด · รออะไหล่');
+    expect(machineTile('ABNORMAL', false).label).toBe('ผิดปกติ');
+    expect(machineTile('ABNORMAL', true).label).toBe('ผิดปกติ · รออะไหล่');
+    expect(machineTile('WAIT_CONFIRM', false).label).toBe('รอยืนยัน');
+    expect(machineTile('RUNNING', false).label).toBe('เดินปกติ');
+    expect(machineTile('X', false).label).toBe('X');
   });
 });

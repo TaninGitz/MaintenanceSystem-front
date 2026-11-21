@@ -62,6 +62,31 @@ export function switchWarning(action: string, myActiveWork: { requestId: number;
   return `คุณกำลังทำ ${myActiveWork.code} อยู่ — ระบบจะหยุดเวลาของงานนั้นแล้วเริ่มนับงานนี้`;
 }
 
+// I'm on the team of a job that still needs work — read from the API's allowedActions (a
+// member always has one of these; a leader who is not in the job has none). B8a job page.
+const MEMBER_ACTIONS = ['start', 'startWork', 'stopWork', 'resume', 'leave', 'hold', 'done'];
+export function isOnJob(status: string, allowedActions: string[]): boolean {
+  return ['ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'REWORK'].includes(status) && allowedActions.some((a) => MEMBER_ACTIONS.includes(a));
+}
+
+// Queue card: how long the request has been waiting (spec §7 queue).
+export function waitLabel(reportedAt: string, now: number): string {
+  return `รอ ${minutesLabel(Math.max(0, Math.floor((now - Date.parse(reportedAt)) / 60000)))}`;
+}
+
+// Line screen machine tile (B8b) — status comes from the API (utils/lineBoard.machineStatus);
+// this only labels and colours it. Line stop is always red (spec §10).
+const TILE: Record<string, { label: string; cls: string }> = {
+  STOPPED: { label: 'หยุด', cls: 'bg-danger text-white' },
+  ABNORMAL: { label: 'ผิดปกติ', cls: 'bg-warn-tint text-warn-ink' },
+  WAIT_CONFIRM: { label: 'รอยืนยัน', cls: 'bg-primary-tint text-primary' },
+  RUNNING: { label: 'เดินปกติ', cls: 'bg-success-tint text-success-ink' },
+};
+export function machineTile(status: string, onHold: boolean): { label: string; cls: string } {
+  const t = TILE[status] ?? { label: status, cls: 'bg-soft text-ink' };
+  return onHold ? { ...t, label: `${t.label} · รออะไหล่` } : t;
+}
+
 // Technicians who can be added as a helper = not currently in the job.
 export function helperChoices<T extends { id: number }>(technicians: T[], team: { user: { id: number }; active: boolean }[]): T[] {
   const inJob = new Set(team.filter((m) => m.active).map((m) => m.user.id));
