@@ -44,6 +44,7 @@ export const routes: Routes = [
       // Technician screens (B8a, phone-first)
       { path: 'queue', loadComponent: () => import('./repair/tech-queue.component').then((m) => m.TechQueueComponent) },
       { path: 'job/:id', loadComponent: () => import('./repair/tech-job.component').then((m) => m.TechJobComponent) },
+      { path: 'report', loadComponent: () => import('./report/report-page.component').then((m) => m.ReportPageComponent) },
       { path: 'calendar', loadComponent: () => import('./calendar/calendar-page.component').then((m) => m.CalendarPageComponent) },
       { path: 'audit-log', loadComponent: () => import('./audit-log/audit-log-list.component').then((m) => m.AuditLogListComponent) },
     ],

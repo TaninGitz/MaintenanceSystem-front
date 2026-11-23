@@ -32,6 +32,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: '/app/queue', label: 'Queue', labelTh: 'คิวงานช่าง', permission: 'repair.work', icon: 'play', showOnHome: true },
       // B6b list / form / detail
       { path: '/app/repairs', label: 'Repairs', labelTh: 'ใบแจ้งซ่อม', permission: ['repair.create', 'repair.view.dept', 'repair.view.all'], icon: 'wrench', showOnHome: true },
+      // B11 — REQ / REQ_LEAD see their department's (report.view.dept), maintenance + ADMIN everything
+      { path: '/app/report', label: 'Report', labelTh: 'รายงาน / KPI', permission: ['report.view.dept', 'report.view.all'], icon: 'chart', showOnHome: true },
       // แผนก = user.manage (ADMIN), ไลน์ = master.manage (SUP+ADMIN) — either opens the page (B3).
       { path: '/app/master', label: 'Master data', permission: ['user.manage', 'master.manage'], icon: 'building' },
       // edit = calendar.company (ADMIN); SUP (calendar.line) views it — line exceptions are P2 (B5).
