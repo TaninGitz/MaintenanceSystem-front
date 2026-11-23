@@ -85,7 +85,7 @@ const LINE_KEY = 'lineBoard.lineId'; // per-device: a line tablet stays on its l
                     <button type="button" class="btn-primary h-12" [disabled]="busy === r.id" (click)="confirm(r)">ยืนยัน ปิดงาน</button>
                   </div>
                 } @else {
-                  <p class="mt-2 text-xs text-muted">รอหัวหน้าของแผนกที่แจ้งเป็นผู้ยืนยัน</p>
+                  <p class="mt-2 text-xs text-muted">รอหัวหน้าแผนกเจ้าของไลน์ หรือ หัวหน้าแผนกที่แจ้ง เป็นผู้ยืนยัน</p>
                 }
               </div>
             }
