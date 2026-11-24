@@ -12,6 +12,7 @@ import { deductedLabel } from '../shared/calendar-day';
 import { RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
 import { RepairTeamCardComponent } from './repair-team-card.component';
+import { RepairWorkLogsComponent } from './repair-work-logs.component';
 
 const TEAM = new Set<string>(TEAM_ACTIONS);
 
@@ -21,7 +22,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
 @Component({
   selector: 'app-repair-detail',
   standalone: true,
-  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent],
+  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent, RepairWorkLogsComponent],
   template: `
     @if (r; as r) {
       <div class="flex flex-col gap-4">
@@ -126,6 +127,9 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
           <div class="flex flex-col gap-5">
             @if (r.team.length || r.allowedActions.includes('join')) {
               <app-repair-team-card [r]="r" (act)="acts.run($event)" (remove)="acts.removeHelper($event)" />
+            }
+            @if (r.workLogs.length) {
+              <app-repair-work-logs [r]="r" (changed)="load()" />
             }
 
             @if (r.downtime; as d) {

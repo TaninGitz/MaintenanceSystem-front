@@ -2,6 +2,7 @@
 // and the shared repair components — B8a).
 import { DayReason } from '../shared/calendar-day';
 import { TeamMember, TimelineEvent } from '../shared/repair';
+import { WorkLog } from '../shared/work-log';
 
 export interface Ref {
   id: number;
@@ -60,6 +61,9 @@ export interface RepairDetail {
   segments: { kind: string; from: string; to: string; minutes: number }[];
   timing: { responseMin: number | null; rounds: number; holdMin: number };
   timeline: TimelineEvent[];
+  // B7c: every time block + whether I may shorten them (API: repair.assign)
+  workLogs: WorkLog[];
+  canEditLogs: boolean;
   allowedActions: string[];
 }
 
