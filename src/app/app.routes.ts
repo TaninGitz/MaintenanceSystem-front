@@ -47,6 +47,7 @@ export const routes: Routes = [
       { path: 'report', loadComponent: () => import('./report/report-page.component').then((m) => m.ReportPageComponent) },
       { path: 'calendar', loadComponent: () => import('./calendar/calendar-page.component').then((m) => m.CalendarPageComponent) },
       { path: 'audit-log', loadComponent: () => import('./audit-log/audit-log-list.component').then((m) => m.AuditLogListComponent) },
+      { path: 'users', loadComponent: () => import('./users/user-list.component').then((m) => m.UserListComponent) },
     ],
   },
   { path: '404', component: NotFoundComponent },

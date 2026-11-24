@@ -36,6 +36,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: '/app/report', label: 'Report', labelTh: 'รายงาน / KPI', permission: ['report.view.dept', 'report.view.all'], icon: 'chart', showOnHome: true },
       // แผนก = user.manage (ADMIN), ไลน์ = master.manage (SUP+ADMIN) — either opens the page (B3).
       { path: '/app/master', label: 'Master data', permission: ['user.manage', 'master.manage'], icon: 'building' },
+      // B12a — ADMIN only (user.manage)
+      { path: '/app/users', label: 'Users', labelTh: 'ผู้ใช้', permission: 'user.manage', icon: 'users' },
       // edit = calendar.company (ADMIN); SUP (calendar.line) views it — line exceptions are P2 (B5).
       { path: '/app/calendar', label: 'Calendar', labelTh: 'ปฏิทินวันทำงาน', permission: ['calendar.company', 'calendar.line'], icon: 'calendar' },
       { path: '/app/audit-log', label: 'Audit Log', labelTh: 'ประวัติการเปลี่ยนแปลง', permission: 'audit.view', icon: 'history' },

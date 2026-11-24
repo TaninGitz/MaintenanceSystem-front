@@ -1,0 +1,307 @@
+import { Component, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import config from '../../config';
+import AppSwal, { DangerSwal } from '../shared/swal-theme';
+import { ModalComponent } from '../shared/modal/modal.component';
+import { AuthService } from '../services/auth.service';
+import { ROLE_LABELS } from '../shared/roles';
+import { ROLE_ORDER, rolesText, toggleRole, userStatusBadge } from '../shared/users';
+
+interface Dept {
+  id: number;
+  code: string;
+  name: string;
+  status?: string;
+}
+interface UserRow {
+  id: number;
+  employeeCode: string;
+  name: string;
+  departmentId: number | null;
+  department: Dept | null;
+  status: string;
+  roles: string[];
+  hasPassword: boolean;
+  mustChangePassword: boolean;
+  activeCards: number;
+  updatedAt: string;
+}
+interface Form {
+  id: number | null;
+  employeeCode: string;
+  name: string;
+  departmentId: string;
+  roles: string[];
+  updatedAt: string | null;
+}
+
+// ผู้ใช้ (B12a, spec §4.3) — user.manage (ADMIN). The API decides every rule; this page collects
+// input, shows the API's message, and shows a temporary password exactly once (create / reset).
+@Component({
+  selector: 'app-user-list',
+  standalone: true,
+  imports: [FormsModule, ModalComponent],
+  template: `
+    <div class="flex flex-col gap-4">
+      <div class="flex animate-fade-up flex-wrap items-center gap-3">
+        <h2 class="page-title">ผู้ใช้</h2>
+        <span class="text-sm text-muted">{{ total }} คน</span>
+        <button type="button" class="btn-primary ml-auto h-11 px-5 text-sm" (click)="openCreate()">+ เพิ่มผู้ใช้</button>
+      </div>
+
+      <section class="card animate-fade-up p-4">
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]" aria-label="ตัวกรอง">
+          <input class="field h-11" name="q" placeholder="ค้นหารหัสพนักงาน / ชื่อ" aria-label="ค้นหา" [(ngModel)]="q" (ngModelChange)="reloadSoon()" />
+          <select class="field h-11" name="status" aria-label="สถานะ" [(ngModel)]="status" (ngModelChange)="reload()">
+            <option value="use">ใช้งาน</option>
+            <option value="inactive">ปิดใช้งาน</option>
+            <option value="">ทุกสถานะ</option>
+          </select>
+          <select class="field h-11" name="dept" aria-label="แผนก" [(ngModel)]="deptFilter" (ngModelChange)="reload()">
+            <option value="">ทุกแผนก</option>
+            @for (d of departments; track d.id) {
+              <option [value]="d.id">{{ d.code }} · {{ d.name }}</option>
+            }
+          </select>
+          <select class="field h-11" name="role" aria-label="Role" [(ngModel)]="roleFilter" (ngModelChange)="reload()">
+            <option value="">ทุก Role</option>
+            @for (r of roles; track r) {
+              <option [value]="r">{{ roleLabel(r) }}</option>
+            }
+          </select>
+        </div>
+      </section>
+
+      <section class="card animate-fade-up overflow-x-auto p-0">
+        <table class="table-soft">
+          <thead>
+            <tr><th class="py-3 pl-5">รหัสพนักงาน</th><th>ชื่อ</th><th>แผนก</th><th>Role</th><th>สถานะ</th><th class="pr-5 text-right"></th></tr>
+          </thead>
+          <tbody>
+            @for (u of rows; track u.id) {
+              <tr [class.opacity-60]="u.status !== 'use'">
+                <td class="py-2 pl-5 font-mono font-semibold whitespace-nowrap">{{ u.employeeCode }}</td>
+                <td>
+                  {{ u.name }}
+                  @if (u.mustChangePassword) {<span class="block text-xs text-hold-ink">ยังไม่เปลี่ยนรหัสชั่วคราว</span>}
+                  @if (u.activeCards) {<span class="block text-xs text-muted">บัตร {{ u.activeCards }} ใบ</span>}
+                </td>
+                <td class="whitespace-nowrap">{{ u.department ? u.department.code + (u.department.status === 'use' ? '' : ' (ลบแล้ว)') : '—' }}</td>
+                <td class="max-w-[260px]">{{ rolesText(u.roles) }}</td>
+                <td><span class="badge" [class]="badge(u.status).cls">{{ badge(u.status).label }}</span></td>
+                <td class="pr-5 text-right whitespace-nowrap">
+                  <button type="button" class="btn-ghost h-9 px-3 text-sm" [attr.aria-label]="'แก้ไข ' + u.employeeCode" (click)="openEdit(u)">แก้ไข</button>
+                  @if (u.status === 'use') {
+                    <button type="button" class="btn-ghost h-9 px-3 text-sm" [attr.aria-label]="'reset รหัสผ่าน ' + u.employeeCode" (click)="reset(u)">Reset รหัส</button>
+                    @if (u.id !== myId) {
+                      <button type="button" class="btn-ghost h-9 px-3 text-sm text-danger" [attr.aria-label]="'ปิดใช้งาน ' + u.employeeCode" (click)="setStatus(u, 'inactive')">ปิดใช้งาน</button>
+                    }
+                  } @else {
+                    <button type="button" class="btn-ghost h-9 px-3 text-sm" [attr.aria-label]="'เปิดใช้งาน ' + u.employeeCode" (click)="setStatus(u, 'use')">เปิดใช้งาน</button>
+                  }
+                </td>
+              </tr>
+            }
+            @if (!rows.length) {
+              <tr><td colspan="6" class="py-10 text-center text-muted">{{ loading ? 'กำลังโหลด...' : 'ไม่พบผู้ใช้' }}</td></tr>
+            }
+          </tbody>
+        </table>
+        @if (total > rows.length) {
+          <p class="px-5 py-3 text-xs text-muted">แสดง {{ rows.length }} จาก {{ total }} คน — ค้นหาให้แคบลง</p>
+        }
+      </section>
+    </div>
+
+    <app-modal [open]="!!form" [title]="form?.id ? 'แก้ไขผู้ใช้' : 'เพิ่มผู้ใช้'" (close)="form = null">
+      @if (form; as f) {
+        <form class="flex flex-col gap-4" (ngSubmit)="save(f)">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-semibold">รหัสพนักงาน <span class="text-danger">*</span> @if (f.id) {<span class="font-normal text-muted">(แก้ไม่ได้ — ใช้ login)</span>}</span>
+            <input class="field font-mono" name="employeeCode" maxlength="30" [disabled]="!!f.id" [(ngModel)]="f.employeeCode" />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-semibold">ชื่อ <span class="text-danger">*</span></span>
+            <input class="field" name="name" maxlength="100" [(ngModel)]="f.name" />
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-semibold">แผนก <span class="font-normal text-muted">(บังคับ ยกเว้น Admin อย่างเดียว)</span></span>
+            <select class="field" name="departmentId" [(ngModel)]="f.departmentId">
+              <option value="">— ไม่สังกัดแผนก —</option>
+              @for (d of departments; track d.id) {
+                <option [value]="d.id">{{ d.code }} · {{ d.name }}</option>
+              }
+            </select>
+          </label>
+          <fieldset class="flex flex-col gap-1.5">
+            <legend class="mb-1.5 text-sm font-semibold">Role <span class="text-danger">*</span></legend>
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-1 sm:grid-cols-2">
+              @for (r of roles; track r) {
+                <label class="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-soft">
+                  <input type="checkbox" [name]="'role-' + r" [checked]="f.roles.includes(r)" (change)="f.roles = toggle(f.roles, r)" />
+                  {{ roleLabel(r) }} <span class="text-xs text-muted">{{ r }}</span>
+                </label>
+              }
+            </div>
+          </fieldset>
+          @if (f.id && f.id === myId) {
+            <p class="rounded-2xl bg-hold-tint px-3 py-2 text-xs text-hold-ink">นี่คือบัญชีของคุณ — ถอด Admin ของตัวเองไม่ได้</p>
+          }
+          <div class="flex justify-end gap-2">
+            <button type="button" class="btn-ghost" (click)="form = null">ยกเลิก</button>
+            <button type="submit" class="btn-primary" [disabled]="busy">บันทึก</button>
+          </div>
+        </form>
+      }
+    </app-modal>
+
+    <app-modal [open]="!!temp" title="รหัสผ่านชั่วคราว" (close)="temp = null">
+      @if (temp; as t) {
+        <div class="flex flex-col gap-4">
+          <p class="text-sm">ให้ <span class="font-semibold">{{ t.who }}</span> ใช้รหัสนี้ login ครั้งแรก แล้วระบบจะบังคับให้ตั้งรหัสใหม่</p>
+          <div class="flex items-center gap-2 rounded-2xl bg-soft px-4 py-3">
+            <span class="flex-1 font-mono text-2xl font-bold tracking-widest" aria-label="รหัสผ่านชั่วคราว">{{ t.password }}</span>
+            <button type="button" class="btn-ghost h-10 px-4 text-sm" (click)="copy(t.password)">{{ copied ? 'คัดลอกแล้ว' : 'คัดลอก' }}</button>
+          </div>
+          <p class="rounded-2xl bg-danger-tint px-3 py-2 text-xs text-danger">ระบบจะไม่แสดงรหัสนี้อีก — ถ้าปิดหน้าต่างไปแล้วต้อง Reset ใหม่</p>
+          <div class="flex justify-end"><button type="button" class="btn-primary" (click)="temp = null">จดแล้ว ปิด</button></div>
+        </div>
+      }
+    </app-modal>
+  `,
+})
+export class UserListComponent implements OnInit {
+  readonly roles = ROLE_ORDER;
+  rows: UserRow[] = [];
+  total = 0;
+  departments: Dept[] = [];
+  q = '';
+  status = 'use';
+  deptFilter = '';
+  roleFilter = '';
+  loading = false;
+  busy = false;
+  form: Form | null = null;
+  temp: { who: string; password: string } | null = null;
+  copied = false;
+  private seq = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private http: HttpClient, private auth: AuthService) {}
+
+  get myId() {
+    return this.auth.currentUser?.id ?? null;
+  }
+  rolesText = rolesText;
+  roleLabel = (r: string) => ROLE_LABELS[r] ?? r;
+  toggle = toggleRole;
+  badge = userStatusBadge;
+
+  ngOnInit() {
+    this.reload();
+    this.http.get<{ results: Dept[] }>(config.apiServer + '/api/department/list').subscribe({ next: (r) => (this.departments = r.results) });
+  }
+
+  reloadSoon() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.reload(), 300);
+  }
+
+  reload() {
+    const params: Record<string, string> = {};
+    if (this.q.trim()) params['q'] = this.q.trim();
+    if (this.status) params['status'] = this.status;
+    if (this.deptFilter) params['departmentId'] = this.deptFilter;
+    if (this.roleFilter) params['role'] = this.roleFilter;
+    this.loading = true;
+    const seq = ++this.seq;
+    this.http.get<{ total: number; results: UserRow[] }>(config.apiServer + '/api/user/list', { params }).subscribe({
+      next: (r) => {
+        if (seq !== this.seq) return;
+        this.rows = r.results;
+        this.total = r.total;
+        this.loading = false;
+      },
+      error: (err) => {
+        if (seq !== this.seq) return;
+        this.loading = false;
+        this.error(err, 'โหลดรายชื่อไม่สำเร็จ');
+      },
+    });
+  }
+
+  openCreate() {
+    this.form = { id: null, employeeCode: '', name: '', departmentId: '', roles: [], updatedAt: null };
+  }
+  openEdit(u: UserRow) {
+    this.form = { id: u.id, employeeCode: u.employeeCode, name: u.name, departmentId: u.departmentId ? String(u.departmentId) : '', roles: [...u.roles], updatedAt: u.updatedAt };
+  }
+
+  async save(f: Form) {
+    this.busy = true;
+    const body = { name: f.name, departmentId: f.departmentId || null, roles: f.roles };
+    try {
+      if (f.id) {
+        await firstValueFrom(this.http.put(config.apiServer + '/api/user/update', { ...body, id: f.id, updatedAt: f.updatedAt }));
+        this.form = null;
+        AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1100, showConfirmButton: false });
+      } else {
+        const r = await firstValueFrom(this.http.post<{ result: { tempPassword: string } }>(config.apiServer + '/api/user/create', { ...body, employeeCode: f.employeeCode }));
+        this.form = null;
+        this.showTemp(`${f.employeeCode} · ${f.name}`, r.result.tempPassword);
+      }
+      this.reload();
+    } catch (err: any) {
+      this.error(err, 'บันทึกไม่สำเร็จ');
+      if (err.status === 409) this.reload();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async reset(u: UserRow) {
+    const ok = await AppSwal.fire({ title: 'Reset รหัสผ่าน', text: `${u.employeeCode} · ${u.name} จะถูกออกจากระบบทุกเครื่อง และต้องใช้รหัสชั่วคราวที่ได้ใหม่`, icon: 'warning', showCancelButton: true, confirmButtonText: 'Reset', cancelButtonText: 'ยกเลิก' });
+    if (!ok.isConfirmed) return;
+    try {
+      const r = await firstValueFrom(this.http.post<{ result: { tempPassword: string } }>(`${config.apiServer}/api/user/${u.id}/reset-password`, {}));
+      this.showTemp(`${u.employeeCode} · ${u.name}`, r.result.tempPassword);
+      this.reload();
+    } catch (err: any) {
+      this.error(err, 'Reset ไม่สำเร็จ');
+    }
+  }
+
+  async setStatus(u: UserRow, status: 'use' | 'inactive') {
+    if (status === 'inactive') {
+      const ok = await DangerSwal.fire({ title: 'ปิดใช้งานผู้ใช้', text: `${u.employeeCode} · ${u.name} จะ login ไม่ได้ (ทั้งรหัสผ่านและบัตร) และถูกออกจากระบบ — ประวัติยังอยู่ครบ`, showCancelButton: true, confirmButtonText: 'ปิดใช้งาน', cancelButtonText: 'ยกเลิก' });
+      if (!ok.isConfirmed) return;
+    }
+    try {
+      await firstValueFrom(this.http.put(config.apiServer + '/api/user/status', { id: u.id, status }));
+      AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1100, showConfirmButton: false });
+      this.reload();
+    } catch (err: any) {
+      this.error(err, 'บันทึกไม่สำเร็จ');
+    }
+  }
+
+  private showTemp(who: string, password: string) {
+    this.copied = false;
+    this.temp = { who, password };
+  }
+
+  async copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied = true;
+    } catch {
+      /* http (not localhost) has no clipboard API — the password is on screen to copy by hand */
+    }
+  }
+
+  private error(err: { error?: { message?: string } }, fallback: string) {
+    AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || fallback, icon: 'error' });
+  }
+}
