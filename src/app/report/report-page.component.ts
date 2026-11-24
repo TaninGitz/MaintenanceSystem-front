@@ -9,6 +9,7 @@ import { IMPACTS, minutesLabel } from '../shared/repair';
 import { DateInputComponent } from '../shared/date-input/date-input.component';
 import { downloadBlob, buildExportFilename } from '../shared/file-download';
 import { formatDMY } from '../shared/date-format';
+import { ReportExtra, ReportExtraComponent } from './report-extra.component';
 import {
   activePreset,
   barPct,
@@ -16,6 +17,7 @@ import {
   DIMS,
   groupName,
   PARETO_GROUPS,
+  mtbfTile,
   ParetoGroup,
   paretoLine,
   Preset,
@@ -42,7 +44,7 @@ interface ParetoItem {
   pct: number;
   cumPct: number;
 }
-interface Summary {
+interface Summary extends ReportExtra {
   kpi: {
     total: number;
     lineStop: number;
@@ -75,7 +77,7 @@ const PARETO_BARS = 10;
 @Component({
   selector: 'app-report-page',
   standalone: true,
-  imports: [FormsModule, DateInputComponent],
+  imports: [FormsModule, DateInputComponent, ReportExtraComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -138,7 +140,7 @@ const PARETO_BARS = 10;
       </section>
 
       @if (s; as s) {
-        <div class="grid animate-fade-up grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="grid animate-fade-up grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <div class="card p-4">
             <p class="text-sm text-muted">Downtime รวม</p>
             <p class="mt-1 text-3xl font-bold text-danger">{{ hours(s.kpi.downtimeMin) }} <span class="text-base font-semibold">ชม.</span></p>
@@ -150,6 +152,12 @@ const PARETO_BARS = 10;
             <p class="text-sm text-muted">MTTR</p>
             <p class="mt-1 text-3xl font-bold">{{ s.kpi.mttrMin ?? '—' }} @if (s.kpi.mttrMin != null) {<span class="text-base font-semibold">นาที</span>}</p>
             <p class="mt-1 text-xs text-muted">Downtime สุทธิเฉลี่ยต่อครั้ง (Line stop)</p>
+          </div>
+          @let mt = mtbf(s);
+          <div class="card p-4" aria-label="MTBF">
+            <p class="text-sm text-muted">MTBF</p>
+            <p class="mt-1 font-bold" [class]="mt.unit ? 'text-3xl' : 'text-2xl'">{{ mt.value }} @if (mt.unit) {<span class="text-base font-semibold">{{ mt.unit }}</span>}</p>
+            <p class="mt-1 text-xs text-muted">{{ mt.note }}</p>
           </div>
           <div class="card p-4">
             <p class="text-sm text-muted">Response เกินเป้า {{ s.kpi.targetMin }} นาที</p>
@@ -297,6 +305,8 @@ const PARETO_BARS = 10;
             <p class="py-6 text-center text-muted">ไม่มีการบันทึกเวลาทำงานในช่วงนี้</p>
           }
         </section>
+
+        <app-report-extra [s]="s" />
       } @else {
         <p class="py-10 text-center text-muted">{{ loading ? 'กำลังโหลด...' : 'โหลดข้อมูลไม่สำเร็จ' }}</p>
       }
@@ -363,6 +373,7 @@ export class ReportPageComponent implements OnInit {
   pct = barPct;
   name = (x: ParetoItem) => groupName(x, 'pareto');
   label = (g: Group) => groupName(g, this.drill ? 'component' : this.st.dim);
+  mtbf = (s: Summary) => mtbfTile(s.mtbf);
 
   ngOnInit() {
     this.st = reportStateFromQuery(this.route.snapshot.queryParamMap, new Date());

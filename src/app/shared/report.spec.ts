@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activePreset, barPct, DEFAULT_REPORT, groupName, paretoLine, presetRange, reportStateFromQuery, reportStateToQuery } from './report';
+import { activePreset, barPct, DEFAULT_REPORT, groupName, paretoLine, presetRange, reportStateFromQuery, reportStateToQuery, mtbfTile, longDuration, accuracyParts, monthLabel } from './report';
 
 // 23 Nov 2026 is a Monday; 06:30 UTC = 13:30 Bangkok
 const MON = new Date('2026-11-23T06:30:00Z');
@@ -87,5 +87,37 @@ describe('paretoLine (SVG polyline in a 0..100 box)', () => {
   it('one point per bar centre, y = 100 − cumulative %', () => {
     expect(paretoLine([{ cumPct: 50 }, { cumPct: 100 }])).toBe('25,50 75,0');
     expect(paretoLine([])).toBe('');
+  });
+});
+
+describe('B11-later helpers', () => {
+  it('mtbfTile: hours, no failures, unavailable reasons', () => {
+    expect(mtbfTile({ available: true, mtbfMin: 1530, failures: 4 })).toEqual({ value: '25.5', unit: 'ชม.', note: 'เสีย (Line stop) 4 ครั้ง' });
+    expect(mtbfTile({ available: true, mtbfMin: null, failures: 0 })).toEqual({ value: 'ไม่มีการเสีย', unit: '', note: 'ไม่มี Line stop ในช่วงนี้' });
+    expect(mtbfTile({ available: false, reason: 'NEED_RANGE' })).toEqual({ value: '—', unit: '', note: 'เลือกช่วงวันที่ให้ครบทั้งสองฝั่ง' });
+    expect(mtbfTile({ available: false, reason: 'IMPACT' }).note).toBe('คิดเฉพาะ Line stop — ล้างตัวกรองผลกระทบ');
+    expect(mtbfTile({ available: false, reason: 'FUTURE' }).note).toBe('ช่วงวันที่ยังไม่เริ่ม');
+  });
+
+  it('longDuration: minutes → days / hours / minutes', () => {
+    expect(longDuration(45)).toBe('45 นาที');
+    expect(longDuration(125)).toBe('2 ชม. 5 นาที');
+    expect(longDuration(1440)).toBe('1 วัน');
+    expect(longDuration(1440 * 3 + 300)).toBe('3 วัน 5 ชม.');
+  });
+
+  it('accuracyParts: 4 groups in fixed order with labels; empty → []', () => {
+    const a = { total: 6, exact: 1, near: 2, different: 2, unspecified: 1, pct: { exact: 16.7, near: 33.3, different: 33.3, unspecified: 16.7 } };
+    expect(accuracyParts(a).map((p) => [p.key, p.label, p.count, p.pct])).toEqual([
+      ['exact', 'ตรงกัน', 1, 16.7],
+      ['near', 'ใกล้เคียง (แจ้งระดับแม่)', 2, 33.3],
+      ['different', 'ต่างกัน', 2, 33.3],
+      ['unspecified', 'ผู้แจ้งไม่ได้ระบุ', 1, 16.7],
+    ]);
+    expect(accuracyParts({ total: 0, exact: 0, near: 0, different: 0, unspecified: 0, pct: null })).toEqual([]);
+  });
+
+  it('monthLabel: YYYY-MM → Mon YYYY', () => {
+    expect(monthLabel('2026-11')).toBe('Nov 2026');
   });
 });

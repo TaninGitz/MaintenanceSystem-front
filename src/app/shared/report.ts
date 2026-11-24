@@ -1,5 +1,6 @@
 // รายงาน / KPI page helpers (B11). The numbers are counted by the API (utils/repairReport);
 // this file only works out periods, the URL state and chart geometry. Days are Asia/Bangkok.
+import { MONTHS_EN } from './date-format';
 
 export type Preset = 'week' | 'month' | 'year';
 export type Dim = 'machine' | 'line' | 'department';
@@ -116,4 +117,55 @@ export function groupName(g: { code?: string | null; name: string | null; other?
 export function paretoLine(items: { cumPct: number }[]): string {
   const n = items.length;
   return items.map((x, i) => `${Math.round(((i + 0.5) / n) * 1000) / 10},${Math.round((100 - x.cumPct) * 10) / 10}`).join(' ');
+}
+
+// ---- B11-later (MTBF tile, long waits, reported vs actual) — display only, counting is the API's
+
+export type MtbfInfo = { available: true; mtbfMin: number | null; failures: number } | { available: false; reason: string }; // NEED_RANGE | IMPACT | FUTURE
+
+const MTBF_REASON: Record<string, string> = {
+  NEED_RANGE: 'เลือกช่วงวันที่ให้ครบทั้งสองฝั่ง',
+  IMPACT: 'คิดเฉพาะ Line stop — ล้างตัวกรองผลกระทบ',
+  FUTURE: 'ช่วงวันที่ยังไม่เริ่ม',
+};
+
+export function mtbfTile(m: MtbfInfo): { value: string; unit: string; note: string } {
+  if (!m.available) return { value: '—', unit: '', note: MTBF_REASON[m.reason] ?? '' };
+  if (m.mtbfMin == null) return { value: 'ไม่มีการเสีย', unit: '', note: 'ไม่มี Line stop ในช่วงนี้' };
+  return { value: (Math.round((m.mtbfMin / 60) * 10) / 10).toLocaleString('en-US'), unit: 'ชม.', note: `เสีย (Line stop) ${m.failures} ครั้ง` };
+}
+
+// waits of days (backlog): "3 วัน 5 ชม." · under a day: "2 ชม. 5 นาที"
+export function longDuration(min: number): string {
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d) return h ? `${d} วัน ${h} ชม.` : `${d} วัน`;
+  if (h) return m ? `${h} ชม. ${m} นาที` : `${h} ชม.`;
+  return `${m} นาที`;
+}
+
+export type AccuracyKey = 'exact' | 'near' | 'different' | 'unspecified';
+export interface Accuracy {
+  total: number;
+  exact: number;
+  near: number;
+  different: number;
+  unspecified: number;
+  pct: Record<AccuracyKey, number> | null;
+}
+const ACCURACY_PARTS: { key: AccuracyKey; label: string; cls: string }[] = [
+  { key: 'exact', label: 'ตรงกัน', cls: 'bg-success-dot' },
+  { key: 'near', label: 'ใกล้เคียง (แจ้งระดับแม่)', cls: 'bg-primary' },
+  { key: 'different', label: 'ต่างกัน', cls: 'bg-danger' },
+  { key: 'unspecified', label: 'ผู้แจ้งไม่ได้ระบุ', cls: 'bg-neutral-ink/40' },
+];
+
+export function accuracyParts(a: Accuracy): { key: AccuracyKey; label: string; cls: string; count: number; pct: number }[] {
+  if (!a.total || !a.pct) return [];
+  return ACCURACY_PARTS.map((p) => ({ ...p, count: a[p.key], pct: a.pct![p.key] }));
+}
+
+export function monthLabel(ym: string): string {
+  return `${MONTHS_EN[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 }
