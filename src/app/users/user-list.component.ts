@@ -8,6 +8,7 @@ import { ModalComponent } from '../shared/modal/modal.component';
 import { AuthService } from '../services/auth.service';
 import { ROLE_LABELS } from '../shared/roles';
 import { ROLE_ORDER, rolesText, toggleRole, userStatusBadge } from '../shared/users';
+import { UserCardsComponent } from './user-cards.component';
 
 interface Dept {
   id: number;
@@ -42,7 +43,7 @@ interface Form {
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, UserCardsComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -86,13 +87,13 @@ interface Form {
                 <td>
                   {{ u.name }}
                   @if (u.mustChangePassword) {<span class="block text-xs text-hold-ink">ยังไม่เปลี่ยนรหัสชั่วคราว</span>}
-                  @if (u.activeCards) {<span class="block text-xs text-muted">บัตร {{ u.activeCards }} ใบ</span>}
                 </td>
                 <td class="whitespace-nowrap">{{ u.department ? u.department.code + (u.department.status === 'use' ? '' : ' (ลบแล้ว)') : '—' }}</td>
                 <td class="max-w-[260px]">{{ rolesText(u.roles) }}</td>
                 <td><span class="badge" [class]="badge(u.status).cls">{{ badge(u.status).label }}</span></td>
                 <td class="pr-5 text-right whitespace-nowrap">
                   <button type="button" class="btn-ghost h-9 px-3 text-sm" [attr.aria-label]="'แก้ไข ' + u.employeeCode" (click)="openEdit(u)">แก้ไข</button>
+                  <button type="button" class="btn-ghost h-9 px-3 text-sm" [attr.aria-label]="'บัตร ' + u.employeeCode" (click)="cardsOf = u">บัตร ({{ u.activeCards }})</button>
                   @if (u.status === 'use') {
                     <button type="button" class="btn-ghost h-9 px-3 text-sm" [attr.aria-label]="'reset รหัสผ่าน ' + u.employeeCode" (click)="reset(u)">Reset รหัส</button>
                     @if (u.id !== myId) {
@@ -157,6 +158,12 @@ interface Form {
       }
     </app-modal>
 
+    <app-modal [open]="!!cardsOf" [title]="cardsOf ? 'บัตร · ' + cardsOf.employeeCode + ' ' + cardsOf.name : ''" (close)="cardsOf = null">
+      @if (cardsOf; as c) {
+        <app-user-cards [user]="c" (changed)="reload()" />
+      }
+    </app-modal>
+
     <app-modal [open]="!!temp" title="รหัสผ่านชั่วคราว" (close)="temp = null">
       @if (temp; as t) {
         <div class="flex flex-col gap-4">
@@ -185,6 +192,7 @@ export class UserListComponent implements OnInit {
   busy = false;
   form: Form | null = null;
   temp: { who: string; password: string } | null = null;
+  cardsOf: UserRow | null = null;
   copied = false;
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
