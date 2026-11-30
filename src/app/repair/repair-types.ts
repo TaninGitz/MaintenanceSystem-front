@@ -1,6 +1,6 @@
 // Shapes returned by GET /api/repair/:id (shared by the detail page, the technician job page
 // and the shared repair components — B8a).
-import { DayReason } from '../shared/calendar-day';
+import { DayReason, MinRange } from '../shared/calendar-day';
 import { TeamMember, TimelineEvent } from '../shared/repair';
 import { WorkLog } from '../shared/work-log';
 import { PartBody, PartLineView, RepairParts } from '../shared/repair-parts';
@@ -54,7 +54,7 @@ export interface RepairDetail {
   actualComponent: { name: string; componentTypeId?: number | null } | null;
   statusLogs: { id: number; fromStatus: string | null; toStatus: string; at: string; note: string | null; actor: Ref | null }[];
   attachments: { id: number; stage: string }[];
-  downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
+  downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null; ranges?: MinRange[] }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
   team: TeamMember[];
   manHourMin: number;
   myActiveWork: { requestId: number; code: string; startedAt: string } | null;

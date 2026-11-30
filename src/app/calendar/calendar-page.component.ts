@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import config from '../../config';
@@ -10,12 +11,31 @@ import { lineLabel } from '../shared/master-label';
 import { THAI_MONTHS, WEEKDAYS, monthGrid, shiftMonth, weekdaysLabel } from '../shared/month-grid';
 import { formatDMY, shortDayMonth } from '../shared/date-format';
 import { DateInputComponent } from '../shared/date-input/date-input.component';
-import { CalendarDay as Day, DayBase, ExceptionKind, dayShort, dayTitle, dayTone, exceptionOption, normalOf } from '../shared/calendar-day';
+import { TimeRangeComponent } from '../shared/time-range/time-range.component';
+import {
+  CalendarDay as Day,
+  DayBase,
+  ExceptionKind,
+  PartialRow,
+  WeeklyPartial,
+  dayShort,
+  dayTime,
+  dayTitle,
+  dayTone,
+  exceptionOptions,
+  minToHHmm,
+  normalOf,
+  partialBody,
+  partialLabel,
+  partialRows,
+  partialTint,
+  rangeText,
+} from '../shared/calendar-day';
 
 interface LineRef { id: number; code: string; name: string; status: string }
-interface Weekly { id: number; year: number; lineId: number | null; weekdays: number[]; line: LineRef | null }
-interface Holiday { id: number; date: string; name: string; updatedAt: string }
-interface PreviewRow { row: number; date: string | null; name: string; status: 'new' | 'exists' | 'error'; message?: string }
+interface Weekly { id: number; year: number; lineId: number | null; weekdays: number[]; partial: WeeklyPartial; line: LineRef | null }
+interface Holiday { id: number; date: string; name: string; startMin: number | null; endMin: number | null; updatedAt: string }
+interface PreviewRow { row: number; date: string | null; name: string; startMin?: number | null; endMin?: number | null; status: 'new' | 'exists' | 'error'; message?: string }
 
 // ปฏิทินวันทำงาน (B5, spec §5.4 / screen 12). Month view of one line (or the factory default)
 // + the year's weekly-off settings and company holidays. Factory view: click a day = company
@@ -25,7 +45,7 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
 @Component({
   selector: 'app-calendar-page',
   standalone: true,
-  imports: [FormsModule, ModalComponent, DateInputComponent],
+  imports: [FormsModule, NgTemplateOutlet, ModalComponent, DateInputComponent, TimeRangeComponent],
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">ปฏิทินวันทำงาน</h2>
@@ -67,19 +87,26 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
                   <!-- factory view: click (calendar.company) → company holiday · line view: click (canEdit) → line exception -->
                   <button
                     type="button"
-                    class="flex min-h-[64px] w-full flex-col items-start rounded-xl p-1.5 text-left text-xs transition sm:min-h-[76px] enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/40"
+                    class="relative flex min-h-[64px] w-full flex-col items-start overflow-hidden rounded-xl p-1.5 text-left text-xs transition sm:min-h-[76px] enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-primary/40"
                     [class]="dayTone(st)"
                     [attr.title]="dayTitle(st)"
                     [attr.aria-label]="d + ' ' + dayTitle(st)"
                     [disabled]="!cellEditable(st)"
                     (click)="openDay(d, st)"
                   >
-                    <span class="text-sm font-bold">{{ +d.slice(8) }}</span>
+                    <!-- B15 half day: lower half in the colour of its reason -->
+                    @if (partialTint(st); as tint) {
+                      <span class="absolute inset-x-0 bottom-0 h-1/2" [class]="tint" aria-hidden="true"></span>
+                    }
+                    <span class="relative text-sm font-bold">{{ +d.slice(8) }}</span>
                     @if (dayShort(st)) {
-                      <span class="mt-0.5 leading-tight" [class.line-clamp-2]="st.reason === 'holiday'" [class.font-bold]="!!st.base">{{ dayShort(st) }}</span>
+                      <span class="relative mt-0.5 leading-tight" [class.line-clamp-2]="st.reason === 'holiday'" [class.font-bold]="!!st.base">{{ dayShort(st) }}</span>
                     }
                     @if (st.base) {
-                      <span class="line-clamp-1 leading-tight opacity-80">{{ st.name }}</span>
+                      <span class="relative line-clamp-1 leading-tight opacity-80">{{ st.name }}</span>
+                    }
+                    @if (dayTime(st); as t) {
+                      <span class="relative font-mono text-[10px] leading-tight">{{ t }}</span>
                     }
                   </button>
                 } @else {
@@ -93,6 +120,9 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-neutral-tint"></span>วันหยุดประจำสัปดาห์</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-danger-tint"></span>วันหยุดบริษัท</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-hold-tint"></span>ข้อยกเว้นรายไลน์ (OT / หยุดเฉพาะไลน์)</span>
+            <span class="flex items-center gap-1.5">
+              <span class="flex h-3 w-3 flex-col overflow-hidden rounded bg-soft ring-1 ring-line"><span class="mt-auto h-1/2 bg-neutral-tint"></span></span>หยุดบางช่วง (สีครึ่งล่างตามประเภท)
+            </span>
           </div>
         </section>
 
@@ -114,12 +144,16 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
                   </button>
                 }
               </div>
+              <ng-container *ngTemplateOutlet="partialEditor; context: { $implicit: factoryPartial, days: factoryDays }" />
               <div class="mt-2 flex items-center gap-2">
                 <span class="text-sm text-muted">{{ factoryRow ? '' : 'ยังไม่ได้ตั้ง · ' }}หยุด: {{ label(factoryDaysList) }}</span>
                 <button class="btn-primary ml-auto h-9 px-4 text-sm" [disabled]="!factoryDirty" (click)="saveFactory()">บันทึก</button>
               </div>
             } @else {
               <p class="text-sm">{{ label(factoryRow ? factoryRow.weekdays : null) }}</p>
+              @if (partialLabel(factoryRow?.partial); as p) {
+                <p class="text-sm text-muted">หยุดบางช่วง: {{ p }}</p>
+              }
             }
 
             <div class="mt-4 mb-1.5 flex items-center gap-2">
@@ -133,6 +167,9 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
                 <span class="min-w-0 flex-1">
                   <span class="font-semibold">{{ lineText(w.line) }}</span>
                   <span class="block text-muted">หยุด: {{ label(w.weekdays) }}</span>
+                  @if (partialLabel(w.partial); as p) {
+                    <span class="block text-muted">หยุดบางช่วง: {{ p }}</span>
+                  }
                 </span>
                 @if (canEdit) {
                   <button class="cursor-pointer font-semibold text-primary hover:underline" (click)="openLine(w)">แก้ไข</button>
@@ -164,7 +201,12 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
             @for (h of holidays; track h.id) {
               <div class="flex items-center gap-3 border-t border-line py-2 text-sm">
                 <span class="w-20 shrink-0 font-mono text-muted">{{ shortDate(h.date) }}</span>
-                <span class="min-w-0 flex-1">{{ h.name }}</span>
+                <span class="min-w-0 flex-1">
+                  {{ h.name }}
+                  @if (h.startMin != null && h.endMin != null) {
+                    <span class="font-mono text-muted">· {{ rangeText([h.startMin, h.endMin]) }}</span>
+                  }
+                </span>
                 @if (canEdit) {
                   <button class="cursor-pointer font-semibold text-primary hover:underline" (click)="openHoliday(h)">แก้ไข</button>
                   <button class="cursor-pointer font-semibold text-danger hover:underline" (click)="removeHoliday(h)">ลบ</button>
@@ -197,12 +239,13 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
                 class="h-9 min-w-[44px] cursor-pointer rounded-full px-2 text-sm font-semibold transition"
                 [class]="lineForm.days.has($index) ? 'bg-ink text-white' : 'bg-soft text-ink hover:bg-line'"
                 [attr.aria-pressed]="lineForm.days.has($index)"
-                (click)="toggleSet(lineForm.days, $index)"
+                (click)="toggleWhole(lineForm.days, lineForm.partial, $index)"
               >
                 {{ w.short }}
               </button>
             }
           </div>
+          <ng-container *ngTemplateOutlet="partialEditor; context: { $implicit: lineForm.partial, days: lineForm.days }" />
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="btn-ghost" (click)="lineModal = false">ยกเลิก</button>
@@ -210,6 +253,50 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
         </div>
       </form>
     </app-modal>
+
+    <!-- B15 "ทั้งวัน / ช่วงเวลา" for a company holiday or a line exception (f = { whole, start, end }) -->
+    <ng-template #wholeOrRange let-f let-label="label" let-hint="hint">
+      <div class="flex flex-col gap-1.5">
+        <span class="text-sm font-semibold">{{ label }}</span>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2" role="radiogroup" [attr.aria-label]="label">
+          <label class="flex cursor-pointer items-center gap-1.5 text-sm">
+            <input type="radio" [name]="label + '-mode'" [checked]="f.whole" (change)="f.whole = true" /> ทั้งวัน
+          </label>
+          <label class="flex cursor-pointer items-center gap-1.5 text-sm">
+            <input type="radio" [name]="label + '-mode'" [checked]="!f.whole" (change)="f.whole = false" /> เฉพาะช่วงเวลา
+          </label>
+          @if (!f.whole) {
+            <app-time-range [label]="label" [(start)]="f.start" [(end)]="f.end" />
+          }
+        </div>
+        @if (!f.whole) {
+          <span class="text-xs text-muted">24 ชม. เช่น 13:00–24:00 (24:00 = ถึงเที่ยงคืน) · ไม่ข้ามวัน{{ hint ? ' · ' + hint : '' }}</span>
+        }
+      </div>
+    </ng-template>
+
+    <!-- B15 weekly half days: rows "weekday + off from–to" (a weekday off all day can't also be half) -->
+    <ng-template #partialEditor let-rows let-days="days">
+      <div class="mt-3">
+        <p class="mb-1.5 text-sm font-semibold">หยุดบางช่วง <span class="font-normal text-muted">(เช่น เสาร์หยุดตั้งแต่ 12:00 → 12:00–24:00)</span></p>
+        @for (r of rows; track $index) {
+          <div class="mb-1.5 flex items-center gap-2">
+            <select class="field h-10 w-24 shrink-0 px-2" aria-label="วัน" [(ngModel)]="r.day" [ngModelOptions]="{ standalone: true }">
+              @for (w of weekdays; track $index) {
+                @if (!days.has($index) && !takenByOther(rows, r, $index)) {
+                  <option [ngValue]="$index">{{ w.long }}</option>
+                }
+              }
+            </select>
+            <app-time-range [(start)]="r.start" [(end)]="r.end" />
+            <button type="button" class="cursor-pointer px-2 font-semibold text-danger hover:underline" aria-label="ลบแถวหยุดบางช่วง" (click)="rows.splice($index, 1)">✕</button>
+          </div>
+        }
+        @if (freeDays(rows, days).length) {
+          <button type="button" class="cursor-pointer text-sm font-semibold text-primary hover:underline" (click)="addPartial(rows, days)">+ หยุดบางช่วง</button>
+        }
+      </div>
+    </ng-template>
 
     <app-modal [open]="holidayModal" [title]="holidayForm.id ? 'แก้ไขวันหยุด' : 'เพิ่มวันหยุดบริษัท'" (close)="holidayModal = false">
       <form class="space-y-3" (ngSubmit)="saveHoliday()">
@@ -221,6 +308,7 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
           <span class="text-sm font-semibold">ชื่อวันหยุด</span>
           <input class="field" name="name" maxlength="100" placeholder="เช่น วันสงกรานต์" [(ngModel)]="holidayForm.name" />
         </label>
+        <ng-container *ngTemplateOutlet="wholeOrRange; context: { $implicit: holidayForm, label: 'เวลาหยุด' }" />
         @if (dayNote) {
           <p class="rounded-2xl bg-soft px-4 py-2 text-sm text-muted">{{ dayNote }}</p>
         }
@@ -243,9 +331,21 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
               <p><span class="text-muted">ตอนนี้:</span> {{ dayTitle(st) }}</p>
             }
           </div>
-          <p class="text-sm font-semibold">
-            {{ exKind === 'WORK' ? 'ทำงานพิเศษ (OT) — ไม่หักวันนี้ออกจาก Downtime' : 'หยุดเฉพาะไลน์ — หักวันนี้ออกจาก Downtime' }}
-          </p>
+          @if (exOptions.length > 1) {
+            <!-- B15: a normally half-off day — OT in its off part, or more off in its working part -->
+            <div class="flex flex-col gap-1.5" role="radiogroup" aria-label="ประเภทข้อยกเว้น">
+              @for (k of exOptions; track k) {
+                <label class="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input type="radio" name="exKind" [checked]="exKind === k" (change)="exKind = k" /> {{ kindText(k) }}
+                </label>
+              }
+            </div>
+          } @else {
+            <p class="text-sm font-semibold">{{ kindText(exKind) }}</p>
+          }
+          <ng-container
+            *ngTemplateOutlet="wholeOrRange; context: { $implicit: exRange, label: exKind === 'WORK' ? 'ช่วงที่ทำงาน (OT)' : 'ช่วงที่หยุด', hint: 'เวลาที่เหลือของวันเป็นไปตามปกติ' }"
+          />
           <label class="flex flex-col gap-1.5">
             <span class="text-sm font-semibold">เหตุผล</span>
             <input class="field" name="reason" maxlength="200" [placeholder]="exKind === 'WORK' ? 'เช่น OT เร่งงานลูกค้า' : 'เช่น ซ่อมใหญ่ / ไม่มีแผนผลิต'" [(ngModel)]="exReason" />
@@ -270,13 +370,14 @@ interface PreviewRow { row: number; date: string | null; name: string; status: '
       </p>
       <div class="max-h-[50vh] overflow-y-auto">
         <table class="table-soft">
-          <thead><tr><th class="py-2">แถว</th><th>วันที่</th><th>ชื่อ</th><th>สถานะ</th></tr></thead>
+          <thead><tr><th class="py-2">แถว</th><th>วันที่</th><th>ชื่อ</th><th>เวลา</th><th>สถานะ</th></tr></thead>
           <tbody>
             @for (r of preview; track r.row) {
               <tr>
                 <td class="py-1.5 text-muted">{{ r.row }}</td>
                 <td class="font-mono whitespace-nowrap">{{ r.date || '—' }}</td>
                 <td>{{ r.name || '—' }}</td>
+                <td class="font-mono whitespace-nowrap">{{ r.status === 'error' ? '—' : r.startMin != null && r.endMin != null ? rangeText([r.startMin, r.endMin]) : 'ทั้งวัน' }}</td>
                 <td>
                   @if (r.status === 'new') {
                     <span class="badge bg-success-tint text-success-ink">ใหม่</span>
@@ -313,17 +414,20 @@ export class CalendarPageComponent implements OnInit {
   weeklyRows: Weekly[] = [];
   holidays: Holiday[] = [];
   factoryDays = new Set<number>();
+  factoryPartial: PartialRow[] = []; // B15
 
   lineModal = false;
-  lineForm = { id: 0, lineId: null as number | null, days: new Set<number>() };
+  lineForm = { id: 0, lineId: null as number | null, days: new Set<number>(), partial: [] as PartialRow[] };
   holidayModal = false;
-  holidayForm = { id: 0, date: '', name: '', updatedAt: null as string | null };
+  holidayForm = { id: 0, date: '', name: '', updatedAt: null as string | null, whole: true, start: '', end: '' };
   dayNote = '';
   exModal = false;
   exDay: Day | null = null;
   exNormal: DayBase | null = null;
+  exOptions: ExceptionKind[] = ['OFF'];
   exKind: ExceptionKind = 'OFF';
   exReason = '';
+  exRange = { whole: true, start: '', end: '' }; // B15
   importModal = false;
   preview: PreviewRow[] = [];
   private importFile: File | null = null;
@@ -334,6 +438,10 @@ export class CalendarPageComponent implements OnInit {
   dayTone = dayTone;
   dayTitle = dayTitle;
   dayShort = dayShort;
+  dayTime = dayTime;
+  partialTint = partialTint;
+  partialLabel = partialLabel;
+  rangeText = rangeText;
 
   constructor(private http: HttpClient, private auth: AuthService) {
     // Today in Bangkok (the calendar's timezone), independent of the device setting.
@@ -369,8 +477,9 @@ export class CalendarPageComponent implements OnInit {
     return [...this.factoryDays];
   }
   get factoryDirty() {
-    const saved = this.factoryRow?.weekdays;
-    return !saved || saved.length !== this.factoryDays.size || saved.some((d) => !this.factoryDays.has(d));
+    const saved = this.factoryRow;
+    if (!saved || saved.weekdays.length !== this.factoryDays.size || saved.weekdays.some((d) => !this.factoryDays.has(d))) return true;
+    return JSON.stringify(partialBody(this.factoryPartial)) !== JSON.stringify(partialBody(partialRows(saved.partial)));
   }
   get lineOptions() {
     // new override: lines without one yet · edit: the row's own line
@@ -427,6 +536,7 @@ export class CalendarPageComponent implements OnInit {
       next: (res) => {
         this.weeklyRows = res.results;
         this.factoryDays = new Set(this.factoryRow?.weekdays ?? []);
+        this.factoryPartial = partialRows(this.factoryRow?.partial);
       },
       error: (err) => this.error(err, 'โหลดวันหยุดประจำสัปดาห์ไม่สำเร็จ'),
     });
@@ -443,30 +553,47 @@ export class CalendarPageComponent implements OnInit {
     if (set.has(d)) set.delete(d);
     else set.add(d);
   }
+  // Whole-day chip on → that weekday can't also be a half day (the API refuses both), so drop its row.
+  toggleWhole(days: Set<number>, rows: PartialRow[], d: number) {
+    this.toggleSet(days, d);
+    if (days.has(d)) rows.splice(0, rows.length, ...rows.filter((r) => r.day !== d));
+  }
   toggleFactory(d: number) {
-    this.toggleSet(this.factoryDays, d);
+    this.toggleWhole(this.factoryDays, this.factoryPartial, d);
     this.factoryDays = new Set(this.factoryDays); // new ref → getters re-evaluate cleanly
   }
 
+  // B15 half-day rows: a weekday free = not off all day and not used by another row.
+  takenByOther(rows: PartialRow[], row: PartialRow, d: number) {
+    return rows.some((r) => r !== row && r.day === d);
+  }
+  freeDays(rows: PartialRow[], days: Set<number>) {
+    return this.weekdays.map((_, i) => i).filter((i) => !days.has(i) && !rows.some((r) => r.day === i));
+  }
+  addPartial(rows: PartialRow[], days: Set<number>) {
+    const free = this.freeDays(rows, days);
+    rows.push({ day: free.includes(6) ? 6 : (free[0] ?? null), start: '12:00', end: '24:00' }); // Saturday afternoon = the usual case
+  }
+
   saveFactory() {
-    this.putWeekly(null, this.factoryDaysList, () => {});
+    this.putWeekly(null, this.factoryDaysList, this.factoryPartial, () => {});
   }
 
   openLine(w?: Weekly) {
     this.lineForm = w
-      ? { id: w.id, lineId: w.lineId, days: new Set(w.weekdays) }
-      : { id: 0, lineId: null, days: new Set(this.factoryRow?.weekdays ?? []) };
+      ? { id: w.id, lineId: w.lineId, days: new Set(w.weekdays), partial: partialRows(w.partial) }
+      : { id: 0, lineId: null, days: new Set(this.factoryRow?.weekdays ?? []), partial: partialRows(this.factoryRow?.partial) };
     if (!w) this.lineForm.lineId = this.lineOptions[0]?.id ?? null;
     this.lineModal = true;
   }
 
   saveLine() {
     if (!this.lineForm.lineId) return;
-    this.putWeekly(this.lineForm.lineId, [...this.lineForm.days], () => (this.lineModal = false));
+    this.putWeekly(this.lineForm.lineId, [...this.lineForm.days], this.lineForm.partial, () => (this.lineModal = false));
   }
 
-  private putWeekly(lineId: number | null, weekdays: number[], done: () => void) {
-    this.http.put(config.apiServer + '/api/calendar/weekly', { year: this.year, lineId, weekdays }).subscribe({
+  private putWeekly(lineId: number | null, weekdays: number[], partial: PartialRow[], done: () => void) {
+    this.http.put(config.apiServer + '/api/calendar/weekly', { year: this.year, lineId, weekdays, partial: partialBody(partial) }).subscribe({
       next: () => {
         done();
         this.saved();
@@ -478,7 +605,7 @@ export class CalendarPageComponent implements OnInit {
   async removeLine(w: Weekly) {
     const r = await DangerSwal.fire({
       title: `${this.lineText(w.line)} ใช้ค่าเริ่มต้น?`,
-      text: `ปี ${this.year} ไลน์นี้จะหยุดตามค่าเริ่มต้นของโรงงาน (${this.label(this.factoryRow?.weekdays ?? null)})`,
+      text: `ปี ${this.year} ไลน์นี้จะหยุดตามค่าเริ่มต้นของโรงงาน (${[this.label(this.factoryRow?.weekdays ?? null), partialLabel(this.factoryRow?.partial)].filter(Boolean).join(' · ')})`,
       confirmButtonText: 'ใช้ค่าเริ่มต้น',
     });
     if (!r.isConfirmed) return;
@@ -500,8 +627,8 @@ export class CalendarPageComponent implements OnInit {
 
   openHoliday(h?: Holiday, date?: string) {
     this.holidayForm = h
-      ? { id: h.id, date: h.date, name: h.name, updatedAt: h.updatedAt }
-      : { id: 0, date: date ?? `${this.year}-${String(this.month).padStart(2, '0')}-01`, name: '', updatedAt: null };
+      ? { id: h.id, date: h.date, name: h.name, updatedAt: h.updatedAt, ...this.rangeForm(h.startMin, h.endMin) }
+      : { id: 0, date: date ?? `${this.year}-${String(this.month).padStart(2, '0')}-01`, name: '', updatedAt: null, ...this.rangeForm(null, null) };
     this.dayNote = '';
     this.holidayModal = true;
   }
@@ -512,8 +639,10 @@ export class CalendarPageComponent implements OnInit {
     if (this.lineId) {
       this.exDay = st;
       this.exNormal = normalOf(st);
-      this.exKind = exceptionOption(st);
+      this.exOptions = exceptionOptions(st);
+      this.exKind = st.exception?.kind ?? this.exOptions[0];
       this.exReason = st.base ? (st.name ?? '') : '';
+      this.exRange = this.rangeForm(st.exception?.startMin ?? null, st.exception?.endMin ?? null);
       this.exModal = true;
       return;
     }
@@ -532,9 +661,9 @@ export class CalendarPageComponent implements OnInit {
       AppSwal.fire({ title: 'กรุณาระบุวันที่ให้ถูกต้อง', text: 'รูปแบบ DD/MMM/YYYY เช่น 05/Dec/2026', icon: 'warning' });
       return;
     }
-    const req$ = this.holidayForm.id
-      ? this.http.put(config.apiServer + '/api/calendar/holiday', this.holidayForm)
-      : this.http.post(config.apiServer + '/api/calendar/holiday', this.holidayForm);
+    const { whole, start, end, ...rest } = this.holidayForm;
+    const body = { ...rest, ...this.rangeBody({ whole, start, end }) };
+    const req$ = this.holidayForm.id ? this.http.put(config.apiServer + '/api/calendar/holiday', body) : this.http.post(config.apiServer + '/api/calendar/holiday', body);
     req$.subscribe({
       next: () => {
         this.holidayModal = false;
@@ -558,7 +687,7 @@ export class CalendarPageComponent implements OnInit {
 
   saveException() {
     if (!this.exDay || !this.lineId || !this.exReason.trim()) return;
-    const body = { lineId: this.lineId, date: this.exDay.date, kind: this.exKind, reason: this.exReason };
+    const body = { lineId: this.lineId, date: this.exDay.date, kind: this.exKind, reason: this.exReason, ...this.rangeBody(this.exRange) };
     this.http.put(config.apiServer + '/api/calendar/line-exception', body).subscribe({
       next: () => {
         this.exModal = false;
@@ -581,6 +710,19 @@ export class CalendarPageComponent implements OnInit {
       },
       error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
     });
+  }
+
+  kindText(k: ExceptionKind) {
+    return k === 'WORK' ? 'ทำงานพิเศษ (OT) — ไม่หักออกจาก Downtime' : 'หยุดเฉพาะไลน์ — หักออกจาก Downtime';
+  }
+
+  // B15 "ทั้งวัน / ช่วงเวลา": saved minutes ↔ form · form → API startTime/endTime (null = whole day;
+  // the API checks the times and that end is after start).
+  private rangeForm(startMin: number | null, endMin: number | null) {
+    return startMin != null && endMin != null ? { whole: false, start: minToHHmm(startMin), end: minToHHmm(endMin) } : { whole: true, start: '', end: '' };
+  }
+  private rangeBody(f: { whole: boolean; start: string; end: string }) {
+    return f.whole ? { startTime: null, endTime: null } : { startTime: f.start.trim(), endTime: f.end.trim() };
   }
 
   exportHolidays() {
