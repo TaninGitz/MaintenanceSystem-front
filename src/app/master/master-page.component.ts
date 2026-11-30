@@ -4,12 +4,14 @@ import { DepartmentLineComponent } from './department-line.component';
 import { MachineListComponent } from './machine-list.component';
 import { ComponentTypeListComponent } from './component-type-list.component';
 import { FailureCodeListComponent } from './failure-code-list.component';
+import { SparePartListComponent } from './spare-part-list.component';
 
-type Tab = 'machines' | 'component-types' | 'failure-codes' | 'dept-line';
+type Tab = 'machines' | 'component-types' | 'failure-codes' | 'spare-parts' | 'dept-line';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'machines', label: 'เครื่องจักร & Component' },
   { key: 'component-types', label: 'ประเภท Component' },
   { key: 'failure-codes', label: 'Failure code' },
+  { key: 'spare-parts', label: 'อะไหล่' },
   { key: 'dept-line', label: 'ไลน์ / แผนก' },
 ];
 
@@ -18,7 +20,7 @@ const TABS: { key: Tab; label: string }[] = [
 @Component({
   selector: 'app-master-page',
   standalone: true,
-  imports: [DepartmentLineComponent, MachineListComponent, ComponentTypeListComponent, FailureCodeListComponent],
+  imports: [DepartmentLineComponent, MachineListComponent, ComponentTypeListComponent, FailureCodeListComponent, SparePartListComponent],
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">Master data</h2>
@@ -44,6 +46,9 @@ const TABS: { key: Tab; label: string }[] = [
         }
         @case ('failure-codes') {
           <app-failure-code-list />
+        }
+        @case ('spare-parts') {
+          <app-spare-part-list />
         }
         @case ('dept-line') {
           <app-department-line />
