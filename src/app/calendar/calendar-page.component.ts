@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { Subscription } from 'rxjs';
 import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
@@ -432,6 +433,11 @@ export class CalendarPageComponent implements OnInit {
   preview: PreviewRow[] = [];
   private importFile: File | null = null;
   private loadedYear = 0;
+  // Latest request per panel: a new one cancels the old, so a slow stale response (switching line /
+  // month / year quickly) can't overwrite the view just picked.
+  private monthSub?: Subscription;
+  private weeklySub?: Subscription;
+  private holidaySub?: Subscription;
 
   label = weekdaysLabel;
   readonly today: string; // 'YYYY-MM-DD' Bangkok
@@ -522,7 +528,8 @@ export class CalendarPageComponent implements OnInit {
     this.grid = monthGrid(this.year, this.month);
     const params: Record<string, string> = { year: String(this.year), month: String(this.month) };
     if (this.lineId) params['lineId'] = String(this.lineId);
-    this.http.get<{ result: { weeklySet: boolean; days: Day[] } }>(config.apiServer + '/api/calendar/month', { params }).subscribe({
+    this.monthSub?.unsubscribe();
+    this.monthSub = this.http.get<{ result: { weeklySet: boolean; days: Day[] } }>(config.apiServer + '/api/calendar/month', { params }).subscribe({
       next: (res) => {
         this.weeklySet = res.result.weeklySet;
         this.dayMap = Object.fromEntries(res.result.days.map((d) => [d.date, d]));
@@ -532,7 +539,8 @@ export class CalendarPageComponent implements OnInit {
   }
 
   private loadWeekly() {
-    this.http.get<{ results: Weekly[] }>(config.apiServer + '/api/calendar/weekly', { params: { year: String(this.year) } }).subscribe({
+    this.weeklySub?.unsubscribe();
+    this.weeklySub = this.http.get<{ results: Weekly[] }>(config.apiServer + '/api/calendar/weekly', { params: { year: String(this.year) } }).subscribe({
       next: (res) => {
         this.weeklyRows = res.results;
         this.factoryDays = new Set(this.factoryRow?.weekdays ?? []);
@@ -543,7 +551,8 @@ export class CalendarPageComponent implements OnInit {
   }
 
   private loadHolidays() {
-    this.http.get<{ results: Holiday[] }>(config.apiServer + '/api/calendar/holiday', { params: { year: String(this.year) } }).subscribe({
+    this.holidaySub?.unsubscribe();
+    this.holidaySub = this.http.get<{ results: Holiday[] }>(config.apiServer + '/api/calendar/holiday', { params: { year: String(this.year) } }).subscribe({
       next: (res) => (this.holidays = res.results),
       error: (err) => this.error(err, 'โหลดวันหยุดบริษัทไม่สำเร็จ'),
     });
