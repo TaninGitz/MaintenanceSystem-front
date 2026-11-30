@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -6,7 +6,8 @@ import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { departmentLabel, lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import { ACTION_LABELS, TEAM_ACTIONS, impactLabel, isOnJob, minutesLabel, segmentStyle, segmentTotals, segmentWidths, showDateTime, timelineText } from '../shared/repair';
+import { ACTION_LABELS, TEAM_ACTIONS, impactLabel, isOnJob, minutesLabel, photoStageLabel, segmentStyle, segmentTotals, segmentWidths, showDateTime, stepIndex, timelineText } from '../shared/repair';
+import { ModalComponent } from '../shared/modal/modal.component';
 import { formatDMY } from '../shared/date-format';
 import { deductedLabel } from '../shared/calendar-day';
 import { RepairDetail } from './repair-types';
@@ -23,7 +24,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
 @Component({
   selector: 'app-repair-detail',
   standalone: true,
-  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent, RepairWorkLogsComponent],
+  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent, RepairWorkLogsComponent, ModalComponent],
   template: `
     @if (r; as r) {
       <div class="flex flex-col gap-4">
@@ -141,11 +142,12 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
               <section class="card animate-fade-up p-5">
                 <h3 class="mb-3 text-lg font-bold">รูป</h3>
                 <div class="flex flex-wrap gap-3">
-                  @for (p of photoUrls; track p.id) {
-                    <a [href]="p.url" target="_blank" class="block">
-                      <img [src]="p.url" alt="" class="h-28 w-28 rounded-xl object-cover" />
-                      <span class="mt-1 block text-center text-xs text-muted">{{ p.stage === 'DONE' ? 'หลังซ่อม' : 'ตอนแจ้ง' }}</span>
-                    </a>
+                  <!-- click = viewer modal (user 2026-11-30); full size → new tab from inside the viewer -->
+                  @for (p of photoUrls; track p.id; let i = $index) {
+                    <button type="button" class="block cursor-pointer text-left" [attr.aria-label]="'ดูรูป ' + (i + 1) + ' ' + stageLabel(p.stage)" (click)="viewer = i">
+                      <img [src]="p.url" alt="" class="h-28 w-28 rounded-xl object-cover transition hover:ring-2 hover:ring-primary/50" />
+                      <span class="mt-1 block text-center text-xs text-muted">{{ stageLabel(p.stage) }}</span>
+                    </button>
                   }
                 </div>
               </section>
@@ -235,6 +237,22 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
     } @else {
       <p class="text-muted">กำลังโหลด...</p>
     }
+
+    <!-- photo viewer: ‹ › (and arrow keys) step through, full size opens in a new tab -->
+    <app-modal [open]="viewer !== null" [wide]="true" [title]="viewerTitle" (close)="viewer = null">
+      @if (viewer !== null && photoUrls[viewer]; as p) {
+        <div class="relative flex items-center justify-center rounded-2xl bg-soft">
+          <img [src]="p.url" [alt]="viewerTitle" class="max-h-[70vh] w-auto max-w-full rounded-2xl object-contain" />
+          @if (photoUrls.length > 1) {
+            <button type="button" class="absolute top-1/2 left-2 h-11 w-11 -translate-y-1/2 cursor-pointer rounded-full bg-ink/60 text-2xl text-white hover:bg-ink/80" aria-label="รูปก่อนหน้า" (click)="step(-1)">‹</button>
+            <button type="button" class="absolute top-1/2 right-2 h-11 w-11 -translate-y-1/2 cursor-pointer rounded-full bg-ink/60 text-2xl text-white hover:bg-ink/80" aria-label="รูปถัดไป" (click)="step(1)">›</button>
+          }
+        </div>
+        <div class="mt-4 flex justify-end">
+          <a class="btn-ghost h-10 px-4 text-sm" [href]="p.url" target="_blank" rel="noopener">เปิดภาพเต็มในแท็บใหม่ ↗</a>
+        </div>
+      }
+    </app-modal>
   `,
 })
 export class RepairDetailComponent implements OnInit, OnDestroy {
@@ -243,7 +261,23 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   r: RepairDetail | null = null;
   notFound = false;
   photoUrls: { id: number; stage: string; url: string }[] = [];
+  viewer: number | null = null; // index in photoUrls shown in the viewer modal
+  stageLabel = photoStageLabel;
   private id = 0;
+
+  get viewerTitle() {
+    const p = this.viewer !== null ? this.photoUrls[this.viewer] : null;
+    return p ? `รูป ${this.viewer! + 1} / ${this.photoUrls.length} · ${photoStageLabel(p.stage)}` : '';
+  }
+  step(delta: number) {
+    if (this.viewer !== null) this.viewer = stepIndex(this.viewer, delta, this.photoUrls.length);
+  }
+  @HostListener('document:keydown', ['$event'])
+  onKey(e: KeyboardEvent) {
+    if (this.viewer === null) return;
+    if (e.key === 'ArrowLeft') this.step(-1);
+    else if (e.key === 'ArrowRight') this.step(1);
+  }
 
   constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router, private location: Location) {}
 

@@ -63,6 +63,14 @@ export function switchWarning(action: string, myActiveWork: { requestId: number;
   return `คุณกำลังทำ ${myActiveWork.code} อยู่ — ระบบจะหยุดเวลาของงานนั้นแล้วเริ่มนับงานนี้`;
 }
 
+// Photo viewer (user 2026-11-30): ‹ › wrap around; n = number of photos.
+export function stepIndex(i: number, delta: number, n: number): number {
+  return n > 0 ? (((i + delta) % n) + n) % n : 0;
+}
+export function photoStageLabel(stage: string): string {
+  return stage === 'DONE' ? 'หลังซ่อม' : 'ตอนแจ้ง';
+}
+
 // I'm on the team of a job that still needs work — read from the API's allowedActions (a
 // member always has one of these; a leader who is not in the job has none). B8a job page.
 const MEMBER_ACTIONS = ['start', 'startWork', 'stopWork', 'resume', 'leave', 'hold', 'done'];

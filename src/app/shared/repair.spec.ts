@@ -1,4 +1,4 @@
-import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, boardCardMeta, segmentStyle, segmentTotals, segmentWidths, timelineText, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
+import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, boardCardMeta, segmentStyle, segmentTotals, segmentWidths, timelineText, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, stepIndex, photoStageLabel, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
 
 describe('impacts / actions', () => {
   it('3 impacts with Thai labels (spec §6.3)', () => {
@@ -179,5 +179,19 @@ describe('segmentTotals (legend under the time bar)', () => {
       { kind: 'repair', minutes: 26 },
       { kind: 'returned', minutes: 8 },
     ]);
+  });
+});
+
+describe('photo viewer (stepIndex / photoStageLabel)', () => {
+  it('steps and wraps around', () => {
+    expect(stepIndex(0, 1, 3)).toBe(1);
+    expect(stepIndex(2, 1, 3)).toBe(0);
+    expect(stepIndex(0, -1, 3)).toBe(2);
+    expect(stepIndex(0, 1, 1)).toBe(0);
+    expect(stepIndex(0, 1, 0)).toBe(0);
+  });
+  it('stage label', () => {
+    expect(photoStageLabel('DONE')).toBe('หลังซ่อม');
+    expect(photoStageLabel('REPORT')).toBe('ตอนแจ้ง');
   });
 });
