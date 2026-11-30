@@ -1,4 +1,4 @@
-import { groupByLine, machineQrUrl } from './machine';
+import { groupByLine, machineQrUrl, modelOptions } from './machine';
 
 describe('machineQrUrl (QR = URL to the request form, user decision B4a)', () => {
   it('origin + /r/ + code', () => {
@@ -35,5 +35,28 @@ describe('groupByLine (mockup list: "LINE A1 · PRESS" then its machines)', () =
 
   it('empty in → empty out', () => {
     expect(groupByLine([])).toEqual([]);
+  });
+});
+
+describe('modelOptions (B14a machine form dropdown)', () => {
+  const models = [
+    { id: 1, name: 'Press 200T', status: 'use' },
+    { id: 2, name: 'Spot Weld SW-5', status: 'use' },
+  ];
+
+  it('active models; nothing extra when the machine has none / an active one', () => {
+    expect(modelOptions(models, null)).toEqual([
+      { id: 1, label: 'Press 200T' },
+      { id: 2, label: 'Spot Weld SW-5' },
+    ]);
+    expect(modelOptions(models, { id: 2, name: 'Spot Weld SW-5', status: 'use' })).toHaveLength(2);
+  });
+
+  it("keeps the machine's own model selectable when it was deactivated since (marked)", () => {
+    expect(modelOptions(models, { id: 9, name: 'Kito', status: 'inactive' })).toEqual([
+      { id: 9, label: 'Kito (ปิดใช้งาน)' },
+      { id: 1, label: 'Press 200T' },
+      { id: 2, label: 'Spot Weld SW-5' },
+    ]);
   });
 });

@@ -6,7 +6,7 @@ import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import { departmentLabel, lineLabel, MasterRef } from '../shared/master-label';
-import { groupByLine } from '../shared/machine';
+import { ModelRef, groupByLine, modelOptions } from '../shared/machine';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { ComponentTreeComponent } from './component-tree.component';
 
@@ -18,7 +18,7 @@ interface Machine {
   id: number;
   code: string;
   name: string;
-  model: string | null;
+  model: ModelRef | null; // B14a รุ่นเครื่อง
   lineId: number;
   status: string; // use | inactive
   updatedAt: string;
@@ -29,7 +29,7 @@ interface Form {
   id: number; // 0 = create
   code: string;
   name: string;
-  model: string;
+  modelId: number | null;
   lineId: number | null;
   updatedAt: string | null;
 }
@@ -89,7 +89,7 @@ interface Form {
             <input type="checkbox" class="h-4 w-4 accent-primary" [attr.aria-label]="'เลือก ' + m.code" [checked]="selected.has(m.code)" (click)="$event.stopPropagation()" (change)="toggle(m.code)" />
             <span class="flex min-w-0 flex-col">
               <span class="font-mono font-semibold" [class.text-primary]="m.id === activeId">{{ m.code }}</span>
-              <span class="truncate text-sm text-muted">{{ m.name }}{{ m.model ? ' · ' + m.model : '' }} · {{ m.componentCount }} components</span>
+              <span class="truncate text-sm text-muted">{{ m.name }}{{ m.model ? ' · ' + m.model.name : '' }} · {{ m.componentCount }} components</span>
             </span>
             @if (m.status !== 'use') {
               <span class="badge bg-neutral-tint text-neutral-ink">ปิดใช้งาน</span>
@@ -128,7 +128,13 @@ interface Form {
         </label>
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">รุ่น <span class="font-normal text-muted">(ไม่บังคับ)</span></span>
-          <input class="field" name="model" placeholder="เช่น Press 200T" maxlength="100" [(ngModel)]="form.model" />
+          <select class="field" name="modelId" [(ngModel)]="form.modelId">
+            <option [ngValue]="null">— ไม่ระบุรุ่น —</option>
+            @for (o of modelOpts; track o.id) {
+              <option [ngValue]="o.id">{{ o.label }}</option>
+            }
+          </select>
+          <span class="text-xs text-muted">เพิ่มรุ่นใหม่ได้ที่แท็บ "รุ่นเครื่อง"</span>
         </label>
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">ไลน์</span>
@@ -147,6 +153,8 @@ interface Form {
   `,
 })
 export class MachineListComponent implements OnInit {
+  models: ModelRef[] = []; // active (B14a)
+  modelOpts: { id: number; label: string }[] = [];
   machines: Machine[] = [];
   groups: { line: MasterRef & { id: number }; machines: Machine[] }[] = [];
   lines: LineOpt[] = [];
@@ -171,6 +179,7 @@ export class MachineListComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    this.http.get<{ results: ModelRef[] }>(config.apiServer + '/api/machine-model/list').subscribe({ next: (res) => (this.models = res.results) });
     this.http.get<{ results: LineOpt[] }>(config.apiServer + '/api/line/list').subscribe({
       next: (res) => (this.lines = res.results),
       error: (err) => this.error(err, 'โหลดไลน์ไม่สำเร็จ'),
@@ -178,7 +187,7 @@ export class MachineListComponent implements OnInit {
   }
 
   private emptyForm(): Form {
-    return { id: 0, code: '', name: '', model: '', lineId: null, updatedAt: null };
+    return { id: 0, code: '', name: '', modelId: null, lineId: null, updatedAt: null };
   }
 
   load() {
@@ -217,8 +226,9 @@ export class MachineListComponent implements OnInit {
 
   open(m?: Machine) {
     this.form = m
-      ? { id: m.id, code: m.code, name: m.name, model: m.model ?? '', lineId: m.lineId, updatedAt: m.updatedAt }
+      ? { id: m.id, code: m.code, name: m.name, modelId: m.model?.id ?? null, lineId: m.lineId, updatedAt: m.updatedAt }
       : { ...this.emptyForm(), lineId: this.lines[0]?.id ?? null };
+    this.modelOpts = modelOptions(this.models, m?.model ?? null);
     this.showModal = true;
   }
 

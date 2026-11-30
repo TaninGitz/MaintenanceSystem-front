@@ -26,3 +26,16 @@ export function groupByLine<M extends { code: string; line: LineRef }>(machines:
     .sort((a, b) => byCode(a.line.code, b.line.code))
     .map((g) => ({ ...g, machines: [...g.machines].sort((a, b) => byCode(a.code, b.code)) }));
 }
+
+// รุ่นเครื่อง (B14a) — the machine form's dropdown: active models, plus the machine's own model
+// when it was deactivated since (the API lets a machine keep it).
+export interface ModelRef {
+  id: number;
+  name: string;
+  status: string;
+}
+export function modelOptions(active: ModelRef[], current: ModelRef | null): { id: number; label: string }[] {
+  const opts = active.map((m) => ({ id: m.id, label: m.name }));
+  if (current && !active.some((m) => m.id === current.id)) opts.unshift({ id: current.id, label: `${current.name} (ปิดใช้งาน)` });
+  return opts;
+}

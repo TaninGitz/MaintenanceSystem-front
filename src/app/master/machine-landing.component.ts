@@ -8,7 +8,7 @@ import { departmentLabel, lineLabel, MasterRef } from '../shared/master-label';
 interface Machine {
   code: string;
   name: string;
-  model: string | null;
+  model: { name: string } | null; // B14a
   status: string;
   line: MasterRef & { department: MasterRef };
 }
@@ -24,7 +24,7 @@ interface Machine {
       @if (machine) {
         <span class="text-sm text-muted">เครื่องจักร</span>
         <h2 class="page-title font-mono">{{ machine.code }}</h2>
-        <p class="mt-1 text-lg">{{ machine.name }}{{ machine.model ? ' · ' + machine.model : '' }}</p>
+        <p class="mt-1 text-lg">{{ machine.name }}{{ machine.model ? ' · ' + machine.model.name : '' }}</p>
         <p class="text-muted">{{ line }} · {{ dept }}</p>
         @if (machine.status !== 'use') {
           <p class="mt-4 rounded-2xl bg-warn-tint p-3 font-semibold text-warn-ink">เครื่องนี้ถูกปิดใช้งานแล้ว แจ้งซ่อมไม่ได้</p>
