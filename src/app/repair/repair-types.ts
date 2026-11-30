@@ -3,6 +3,7 @@
 import { DayReason } from '../shared/calendar-day';
 import { TeamMember, TimelineEvent } from '../shared/repair';
 import { WorkLog } from '../shared/work-log';
+import { PartBody, PartLineView, RepairParts } from '../shared/repair-parts';
 
 export interface Ref {
   id: number;
@@ -49,8 +50,8 @@ export interface RepairDetail {
   symptomCode: Code | null;
   causeCode: Code | null;
   actionCode: Code | null;
-  reportedComponent: { name: string } | null;
-  actualComponent: { name: string } | null;
+  reportedComponent: { name: string; componentTypeId?: number | null } | null;
+  actualComponent: { name: string; componentTypeId?: number | null } | null;
   statusLogs: { id: number; fromStatus: string | null; toStatus: string; at: string; note: string | null; actor: Ref | null }[];
   attachments: { id: number; stage: string }[];
   downtime: { grossMin: number; netMin: number; deducted: { date: string; minutes: number; reason: DayReason; name: string | null }[]; isFinal: boolean; countsAsDowntime: boolean } | null;
@@ -65,6 +66,9 @@ export interface RepairDetail {
   workLogs: WorkLog[];
   canEditLogs: boolean;
   allowedActions: string[];
+  // B13b: used parts, every hold round, the done form's starting list; waitingParts = this hold round
+  parts: RepairParts;
+  waitingParts: PartLineView[];
 }
 
 // Output of the done form = the action body fields (OTHER already mapped to free text).
@@ -75,4 +79,5 @@ export interface DoneFields {
   actionCodeId: number | null;
   actionOther: string | null;
   prevention: string;
+  parts: PartBody[]; // B13b
 }

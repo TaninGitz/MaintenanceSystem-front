@@ -13,6 +13,7 @@ import { RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
 import { RepairTeamCardComponent } from './repair-team-card.component';
 import { RepairWorkLogsComponent } from './repair-work-logs.component';
+import { partLineText, partsSummary } from '../shared/repair-parts';
 
 const TEAM = new Set<string>(TEAM_ACTIONS);
 
@@ -89,7 +90,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
                   <div class="sm:col-span-2"><dt class="text-muted">รายละเอียด</dt><dd class="whitespace-pre-line">{{ r.detail }}</dd></div>
                 }
                 @if (r.status === 'ON_HOLD' && r.holdReason) {
-                  <div class="sm:col-span-2 rounded-2xl bg-hold-tint px-4 py-2 text-hold-ink"><dt class="font-semibold">กำลังรอ</dt><dd>{{ r.holdReason }}</dd></div>
+                  <div class="sm:col-span-2 rounded-2xl bg-hold-tint px-4 py-2 text-hold-ink"><dt class="font-semibold">กำลังรอ</dt><dd>{{ r.holdReason }}</dd>@if (r.waitingParts.length) {<dd class="mt-1 text-sm">อะไหล่: {{ partsSummary(r.waitingParts) }}</dd>}</div>
                 }
               </dl>
             </section>
@@ -106,6 +107,33 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
                     <div class="sm:col-span-2"><dt class="text-muted">มาตรการป้องกัน</dt><dd class="whitespace-pre-line">{{ r.prevention }}</dd></div>
                   }
                 </dl>
+              </section>
+            }
+
+            @if (r.parts.used.length || r.parts.waitingRounds.length) {
+              <section class="card animate-fade-up p-5" aria-label="อะไหล่">
+                <h3 class="mb-3 text-lg font-bold">อะไหล่</h3>
+                <p class="text-sm font-semibold">ที่ใช้</p>
+                @if (r.parts.used.length) {
+                  <ul class="mb-3 list-disc pl-5 text-sm">
+                    @for (l of r.parts.used; track l.id) {
+                      <li>{{ partText(l) }}</li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="mb-3 text-sm text-muted">{{ r.lastDoneAt ? 'ไม่ได้ใช้อะไหล่' : 'ยังไม่ได้บันทึก (บันทึกตอนซ่อมเสร็จ)' }}</p>
+                }
+                @if (r.parts.waitingRounds.length) {
+                  <p class="text-sm font-semibold">ที่รอ ({{ r.parts.waitingRounds.length }} ครั้ง)</p>
+                  <ol class="flex flex-col gap-2 text-sm">
+                    @for (w of r.parts.waitingRounds; track w.statusLogId) {
+                      <li class="rounded-xl bg-soft px-3 py-2">
+                        <span class="text-xs text-muted">{{ when(w.at) }}{{ w.note ? ' · ' + w.note : '' }}</span>
+                        <span class="block">{{ partsSummary(w.lines) }}</span>
+                      </li>
+                    }
+                  </ol>
+                }
               </section>
             }
 
@@ -210,6 +238,8 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
   `,
 })
 export class RepairDetailComponent implements OnInit, OnDestroy {
+  partsSummary = partsSummary;
+  partText = partLineText;
   r: RepairDetail | null = null;
   notFound = false;
   photoUrls: { id: number; stage: string; url: string }[] = [];

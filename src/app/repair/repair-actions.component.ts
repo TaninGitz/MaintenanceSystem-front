@@ -9,6 +9,8 @@ import { ACTION_LABELS, PRIORITY_OPTIONS, TeamMember, helperChoices, switchWarni
 import { photosForm } from './photo-compress';
 import { RepairDoneFormComponent } from './repair-done-form.component';
 import { DoneFields, RepairDetail, Tech } from './repair-types';
+import { PartLinesComponent } from './part-lines.component';
+import { PartRow, rowsToBody } from '../shared/repair-parts';
 
 const SIMPLE_CONFIRM: Record<string, string> = {
   claim: 'รับงานนี้ — คุณจะเป็นช่างหลัก',
@@ -27,14 +29,17 @@ const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ /
 @Component({
   selector: 'app-repair-actions',
   standalone: true,
-  imports: [FormsModule, ModalComponent, RepairDoneFormComponent],
+  imports: [FormsModule, ModalComponent, RepairDoneFormComponent, PartLinesComponent],
   template: `
     <app-modal [open]="modal === 'reason'" [title]="label(action)" (close)="modal = null">
-      <form class="space-y-3" (ngSubmit)="send({ action, reason })">
+      <form class="space-y-3" (ngSubmit)="sendReason()">
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">{{ reasonLabel }} <span class="text-danger">*</span></span>
           <textarea class="field min-h-[90px] py-3" name="reason" maxlength="1000" [(ngModel)]="reason"></textarea>
         </label>
+        @if (action === 'hold') {
+          <app-part-lines [rows]="holdRows" [componentTypeId]="r.reportedComponent?.componentTypeId ?? null" label="อะไหล่ที่รอ" />
+        }
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="btn-ghost" (click)="modal = null">ยกเลิก</button>
           <button type="submit" class="btn-primary" [disabled]="busy">บันทึก</button>
@@ -122,6 +127,7 @@ export class RepairActionsComponent {
   techId: number | null = null;
   keepAsHelper = false;
   priority = 'NORMAL';
+  holdRows: PartRow[] = []; // B13b: parts waited for in this hold round
 
   constructor(private http: HttpClient) {}
 
@@ -148,6 +154,7 @@ export class RepairActionsComponent {
       this.send({ action: a });
     } else if (REASON_LABEL[a]) {
       this.reason = '';
+      this.holdRows = [];
       this.modal = 'reason';
     } else if (a === 'assign' || a === 'addHelper') {
       this.techId = null;
@@ -187,6 +194,12 @@ export class RepairActionsComponent {
     }
     this.changed.emit(action);
     return ok;
+  }
+
+  sendReason() {
+    const body: Record<string, any> = { action: this.action, reason: this.reason };
+    if (this.action === 'hold') body['parts'] = rowsToBody(this.holdRows);
+    return this.send(body);
   }
 
   // emit = false when the caller emits after its own follow-up (photos).

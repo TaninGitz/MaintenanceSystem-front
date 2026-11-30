@@ -22,7 +22,7 @@ import { A11yModule } from '@angular/cdk/a11y';
         (click)="close.emit()"
       >
         <div
-          class="w-full animate-fade-up rounded-[26px] bg-white shadow-xl"
+          class="flex max-h-full w-full animate-fade-up flex-col rounded-[26px] bg-white shadow-xl"
           [class]="wide ? 'max-w-5xl' : 'max-w-lg'"
           cdkTrapFocus
           cdkTrapFocusAutoCapture
@@ -40,7 +40,8 @@ import { A11yModule } from '@angular/cdk/a11y';
               &times;
             </button>
           </div>
-          <div class="px-6 pt-2 pb-6">
+          <!-- tall content (done form + parts, B13b) scrolls inside; the header stays -->
+          <div class="min-h-0 overflow-y-auto px-6 pt-2 pb-6">
             <ng-content></ng-content>
           </div>
         </div>

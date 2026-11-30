@@ -6,9 +6,11 @@ import AppSwal from '../shared/swal-theme';
 import { ComponentNode, componentPaths } from '../shared/repair';
 import { MAX_PHOTOS } from './photo-compress';
 import { Code, DoneFields, RepairDetail } from './repair-types';
+import { PartLinesComponent } from './part-lines.component';
+import { PartRow, rowsFromPrefill, rowsToBody } from '../shared/repair-parts';
 
 const OTHER = -1;
-type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCodeId' | 'causeOther' | 'actionCodeId' | 'actionOther' | 'prevention'>;
+type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCodeId' | 'causeOther' | 'actionCodeId' | 'actionOther' | 'prevention' | 'parts'>;
 
 // บันทึกการซ่อม (spec §6.4) — used in the detail page's modal (done / editDone) and inline on
 // the technician job page (B8a). Loads the machine's components and the cause / action codes
@@ -16,7 +18,7 @@ type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCode
 @Component({
   selector: 'app-repair-done-form',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, PartLinesComponent],
   template: `
     <form class="space-y-3" (ngSubmit)="submit()">
       <label class="flex flex-col gap-1.5">
@@ -46,6 +48,7 @@ type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCode
           }
         </div>
       }
+      <app-part-lines [rows]="partRows" [componentTypeId]="actualTypeId" [known]="knownParts" label="อะไหล่ที่ใช้" />
       <label class="flex flex-col gap-1.5">
         <span class="text-sm font-semibold">มาตรการป้องกันการเกิดซ้ำ</span>
         <textarea class="field min-h-[70px] py-3" name="prevention" maxlength="1000" [(ngModel)]="v.prevention"></textarea>
@@ -89,6 +92,8 @@ export class RepairDoneFormComponent implements OnInit {
   codes: Record<string, Code[]> = { CAUSE: [], ACTION: [] };
   photos: File[] = [];
   loaded = false;
+  partRows: PartRow[] = []; // B13b: used list, else every hold round merged (API parts.prefill)
+  knownParts: { id: number; code: string; name: string; unit: string }[] = [];
 
   constructor(private http: HttpClient) {}
 
@@ -102,6 +107,8 @@ export class RepairDoneFormComponent implements OnInit {
       actionOther: p.actionOther ?? '',
       prevention: p.prevention ?? '',
     };
+    this.partRows = rowsFromPrefill(p.parts?.prefill);
+    this.knownParts = (p.parts?.used ?? []).filter((u) => u.sparePart && u.sparePartId).map((u) => ({ id: u.sparePartId!, code: u.sparePart!.code, name: u.sparePart!.name, unit: u.sparePart!.unit }));
     this.http.get<{ results: ComponentNode[] }>(`${config.apiServer}/api/component/list`, { params: { machineId: String(p.machineId) } }).subscribe({
       next: (res) => {
         this.components = componentPaths(res.results);
@@ -110,6 +117,10 @@ export class RepairDoneFormComponent implements OnInit {
       },
       error: (err) => AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || 'โหลด Component ไม่สำเร็จ', icon: 'error' }),
     });
+  }
+
+  get actualTypeId() {
+    return this.components.find((c) => c.id === this.v.actualComponentId)?.componentTypeId ?? null;
   }
 
   // cause / action dropdowns follow the actual component's type (B4c pickOptions)
@@ -141,6 +152,7 @@ export class RepairDoneFormComponent implements OnInit {
       actionCodeId: v.actionCodeId === OTHER ? null : v.actionCodeId,
       actionOther: v.actionCodeId === OTHER ? v.actionOther : null,
       prevention: v.prevention,
+      parts: rowsToBody(this.partRows),
     };
     this.submitted.emit({ fields, photos: this.withPhotos ? this.photos : [] });
   }

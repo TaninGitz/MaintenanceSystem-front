@@ -10,6 +10,7 @@ import { formatDuration } from '../shared/format-duration';
 import { initials } from '../shared/initials';
 import { roleLabel } from '../shared/roles';
 import { boardCardMeta } from '../shared/repair';
+import { PartLineView, partsSummary } from '../shared/repair-parts';
 import { Ref, RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
 
@@ -24,6 +25,7 @@ interface Card {
   lastDoneAt: string | null;
   reworkCount: number;
   holdReason: string | null;
+  waitingParts: PartLineView[];
   symptomOther: string | null;
   symptomCode: { name: string } | null;
   machine: { code: string; name: string };
@@ -114,7 +116,7 @@ const COLUMNS = [
                       <span class="block truncate text-xs text-muted">{{ c.symptomCode?.name || c.symptomOther }} · {{ c.line.code }}</span>
                     </a>
                     @if (c.status === 'ON_HOLD' && c.holdReason) {
-                      <p class="mt-1 truncate rounded-lg bg-hold-tint px-2 py-1 text-xs text-hold-ink">{{ c.holdReason }}</p>
+                      <p class="mt-1 truncate rounded-lg bg-hold-tint px-2 py-1 text-xs text-hold-ink" [title]="holdText(c)">{{ holdText(c) }}</p>
                     }
                     @if (team(c).length || c.allowedActions.includes('assign')) {
                       <div class="mt-2 flex items-center gap-1">
@@ -168,6 +170,7 @@ const COLUMNS = [
   ],
 })
 export class RepairBoardComponent implements OnInit, OnDestroy {
+  holdText = (c: { holdReason: string | null; waitingParts?: PartLineView[] }) => [c.holdReason, partsSummary(c.waitingParts ?? [])].filter(Boolean).join(' · รอ: ');
   @ViewChild('acts') acts?: RepairActionsComponent;
   readonly columns = COLUMNS;
   b: Board | null = null;

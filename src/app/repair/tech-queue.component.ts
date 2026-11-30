@@ -10,6 +10,7 @@ import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
 import { formatDuration } from '../shared/format-duration';
 import { waitLabel } from '../shared/repair';
 import { Ref } from './repair-types';
+import { PartLineView, partsSummary } from '../shared/repair-parts';
 
 interface QueueRow {
   id: number;
@@ -19,6 +20,7 @@ interface QueueRow {
   priority: string;
   reportedAt: string;
   holdReason: string | null;
+  waitingParts: PartLineView[];
   symptomOther: string | null;
   symptomCode: { name: string } | null;
   machine: { code: string; name: string };
@@ -96,7 +98,7 @@ const POLL_MS = 20_000;
             <p class="mt-2 font-mono text-lg font-bold">{{ r.machine.code }}</p>
             <p class="text-sm text-muted">{{ symptom(r) }} · {{ team(r) }}</p>
             @if (r.status === 'ON_HOLD' && r.holdReason) {
-              <p class="mt-2 rounded-xl bg-hold-tint px-3 py-1.5 text-sm text-hold-ink">รอ: {{ r.holdReason }}</p>
+              <p class="mt-2 rounded-xl bg-hold-tint px-3 py-1.5 text-sm text-hold-ink">รอ: {{ r.holdReason }}@if (r.waitingParts.length) {<span class="block">อะไหล่: {{ parts(r.waitingParts) }}</span>}</p>
             }
             <a class="btn-ghost mt-3 h-11 w-full text-sm" [routerLink]="['/app/job', r.id]">เปิดงาน →</a>
           </article>
@@ -108,6 +110,7 @@ const POLL_MS = 20_000;
   `,
 })
 export class TechQueueComponent implements OnInit, OnDestroy {
+  parts = partsSummary;
   open: QueueRow[] = [];
   mine: QueueRow[] = [];
   loaded = false;

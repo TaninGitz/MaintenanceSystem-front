@@ -7,6 +7,7 @@ import { AuthService } from '../services/auth.service';
 import { repairStatusBadge } from '../shared/status-badge';
 import { formatDuration } from '../shared/format-duration';
 import { ACTION_LABELS, impactLabel, isOnJob, minutesLabel, showDateTime } from '../shared/repair';
+import { partsSummary } from '../shared/repair-parts';
 import { RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
 import { RepairTeamCardComponent } from './repair-team-card.component';
@@ -70,7 +71,7 @@ const TIMER_ACTIONS = ['claim', 'start', 'resume', 'startWork', 'stopWork'];
             <p class="mt-2 text-sm">แจ้ง: {{ r.symptomCode?.name || r.symptomOther }}@if (r.detail) { · {{ r.detail }}}</p>
             <p class="text-xs text-muted">{{ when(r.reportedAt) }} โดย {{ r.reportedBy.name }}@if (r.reportedComponent) { · จุดที่แจ้ง {{ r.reportedComponent.name }}}</p>
             @if (r.status === 'ON_HOLD' && r.holdReason) {
-              <p class="mt-2 rounded-xl bg-hold-tint px-3 py-1.5 text-sm text-hold-ink">กำลังรอ: {{ r.holdReason }}</p>
+              <p class="mt-2 rounded-xl bg-hold-tint px-3 py-1.5 text-sm text-hold-ink">กำลังรอ: {{ r.holdReason }}@if (r.waitingParts.length) {<span class="block">อะไหล่: {{ parts(r.waitingParts) }}</span>}</p>
             }
           </section>
 
@@ -103,6 +104,7 @@ const TIMER_ACTIONS = ['claim', 'start', 'resume', 'startWork', 'stopWork'];
   `,
 })
 export class TechJobComponent implements OnInit, OnDestroy {
+  parts = partsSummary;
   r: RepairDetail | null = null;
   notFound = false;
   finished = false;
