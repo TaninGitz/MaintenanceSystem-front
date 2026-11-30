@@ -12,6 +12,16 @@ export interface ListState {
   departmentId: string;
 }
 
+// Status tabs of the list page (also used by the home page's summary tiles, B16).
+export const LIST_TABS = [
+  { key: 'active', label: 'ยังไม่ปิด', statuses: 'OPEN,ASSIGNED,IN_PROGRESS,ON_HOLD,DONE,REWORK' },
+  { key: 'open', label: 'รอรับเรื่อง', statuses: 'OPEN' },
+  { key: 'working', label: 'กำลังซ่อม', statuses: 'ASSIGNED,IN_PROGRESS,ON_HOLD,REWORK' },
+  { key: 'done', label: 'รอยืนยัน', statuses: 'DONE' },
+  { key: 'closed', label: 'ปิด / ยกเลิก', statuses: 'CLOSED,CANCELLED' },
+  { key: 'all', label: 'ทั้งหมด', statuses: '' },
+];
+
 export const DEFAULT_LIST: ListState = { filter: 'active', q: '', mine: false, from: null, to: null, impact: '', lineId: '', departmentId: '' };
 
 // null = remove the key (Router merges/removes with queryParamsHandling: '' + replaceUrl)

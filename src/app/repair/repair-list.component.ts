@@ -2,7 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { listStateFromQuery, listStateToQuery } from '../shared/repair-list-query';
+import { LIST_TABS, listStateFromQuery, listStateToQuery } from '../shared/repair-list-query';
 import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import AppSwal from '../shared/swal-theme';
@@ -27,14 +27,7 @@ interface Row {
   primaryTech: { name: string } | null;
 }
 
-const FILTERS = [
-  { key: 'active', label: 'ยังไม่ปิด', statuses: 'OPEN,ASSIGNED,IN_PROGRESS,ON_HOLD,DONE,REWORK' },
-  { key: 'open', label: 'รอรับเรื่อง', statuses: 'OPEN' },
-  { key: 'working', label: 'กำลังซ่อม', statuses: 'ASSIGNED,IN_PROGRESS,ON_HOLD,REWORK' },
-  { key: 'done', label: 'รอยืนยัน', statuses: 'DONE' },
-  { key: 'closed', label: 'ปิด / ยกเลิก', statuses: 'CLOSED,CANCELLED' },
-  { key: 'all', label: 'ทั้งหมด', statuses: '' },
-];
+const FILTERS = LIST_TABS;
 
 // ใบแจ้งซ่อม — list (B6b) + B9c filters (reported date range, impact, line, department) and
 // Excel export of exactly what is filtered. Visibility is the API's; this page only filters.

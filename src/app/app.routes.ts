@@ -7,7 +7,6 @@ import { HomeRedirectComponent } from './home-redirect/home-redirect.component';
 import { SignInComponent } from './sign-in/sign-in.component';
 import { ChangePasswordComponent } from './change-password/change-password.component';
 import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
-import { HomeComponent } from './home/home.component';
 import { NotFoundComponent } from './not-found/not-found.component';
 
 export const routes: Routes = [
@@ -28,9 +27,9 @@ export const routes: Routes = [
     component: MainLayoutComponent,
     canActivate: [authGuard],
     children: [
-      // /app → the screen each role works in (B8: technician queue / line screen), else home
+      // /app → the screen each role works in (shared/landing: queue / board), else home (B16)
       { path: '', pathMatch: 'full', redirectTo: () => homeRouteFor(inject(AuthService).currentUser?.roles ?? []) ?? '/app/home' },
-      { path: 'home', component: HomeComponent },
+      { path: 'home', loadComponent: () => import('./home/home.component').then((m) => m.HomeComponent) }, // B16 lazy (keeps the initial bundle)
       // Lazy: setup screens used by a few people shouldn't weigh on the line tablets' first load.
       { path: 'master', loadComponent: () => import('./master/master-page.component').then((m) => m.MasterPageComponent) },
       { path: 'm/:code', loadComponent: () => import('./master/machine-landing.component').then((m) => m.MachineLandingComponent) },

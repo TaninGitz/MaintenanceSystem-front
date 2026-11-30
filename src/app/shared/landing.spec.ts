@@ -5,9 +5,12 @@ describe('homeRouteFor (B8: land on the screen each role works in)', () => {
     expect(homeRouteFor(['TECHNICIAN'])).toBe('/app/queue');
     expect(homeRouteFor(['LEADER'])).toBe('/app/queue');
   });
-  it('requester / requester lead → line screen (B8b)', () => {
-    expect(homeRouteFor(['REQUESTER'])).toBe('/app/line');
-    expect(homeRouteFor(['REQUESTER_LEAD'])).toBe('/app/line');
+  it('B16: requester / requester lead → home (report button there; line screen in the menu)', () => {
+    expect(homeRouteFor(['REQUESTER'])).toBeNull();
+    expect(homeRouteFor(['REQUESTER_LEAD'])).toBeNull();
+  });
+  it('a requester who is also a technician still lands on the queue', () => {
+    expect(homeRouteFor(['REQUESTER', 'TECHNICIAN'])).toBe('/app/queue');
   });
   it('supervisor → board (B9)', () => {
     expect(homeRouteFor(['SUPERVISOR'])).toBe('/app/board');
