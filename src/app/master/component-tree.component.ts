@@ -27,6 +27,8 @@ export interface MachineRef {
   code: string;
   name: string;
   componentCount: number;
+  // B14b: the machine's model and how many active template nodes it has ("ใช้แม่แบบของรุ่น")
+  model?: { id: number; name: string; _count?: { templates: number } } | null;
 }
 interface Form {
   id: number; // 0 = create
@@ -36,9 +38,11 @@ interface Form {
   updatedAt: string | null;
 }
 
-// Component tree of one machine (B4b, mockup V2Master middle panel). ≤ 3 levels; deactivate
-// cascades to children (API); "คัดลอกจากเครื่องอื่น" seeds an empty machine from another.
-// Emits (changed) so the machine list can refresh its component counts.
+// Component tree of one machine (B4b, mockup V2Master middle panel) — or, with mode="template", of
+// one machine model's template (B14b; `machine` then carries the model: id, code = model name).
+// ≤ 3 levels; deactivate cascades to children (API). An empty tree can be seeded: a machine from
+// another machine or from its model's template; a template from a machine.
+// Emits (changed) so the parent list can refresh its counts.
 @Component({
   selector: 'app-component-tree',
   standalone: true,
@@ -51,8 +55,11 @@ interface Form {
           <span class="text-sm text-muted">{{ machine.name }} · Component {{ activeCount }} รายการ</span>
         </span>
         <span class="ml-auto flex flex-wrap gap-2">
+          @if (canEdit && !nodes.length && templateNodes) {
+            <button class="btn-ghost h-10 text-sm" (click)="useTemplate()">ใช้แม่แบบของรุ่น {{ machine.model!.name }}</button>
+          }
           @if (canEdit && !nodes.length && copySources.length) {
-            <button class="btn-ghost h-10 text-sm" (click)="openCopy()">คัดลอกจากเครื่องอื่น</button>
+            <button class="btn-ghost h-10 text-sm" (click)="openCopy()">{{ mode === 'template' ? 'สร้างจากเครื่อง' : 'คัดลอกจากเครื่องอื่น' }}</button>
           }
           @if (canEdit) {
             <button class="btn-primary h-10 px-4 text-sm" (click)="open(null)">+ เพิ่ม Component</button>
@@ -109,7 +116,7 @@ interface Form {
             }
           </div>
         } @empty {
-          <p class="py-8 text-center text-muted">เครื่องนี้ยังไม่มี Component</p>
+          <p class="py-8 text-center text-muted">{{ mode === 'template' ? 'รุ่นนี้ยังไม่มีแม่แบบ — เพิ่มเอง หรือสร้างจากเครื่องที่มี Component แล้ว' : 'เครื่องนี้ยังไม่มี Component' }}</p>
         }
       </div>
     </section>
@@ -145,9 +152,15 @@ interface Form {
       </form>
     </app-modal>
 
-    <app-modal [open]="showCopy" title="คัดลอก Component จากเครื่องอื่น" (close)="showCopy = false">
+    <app-modal [open]="showCopy" [title]="mode === 'template' ? 'สร้างแม่แบบจากเครื่อง' : 'คัดลอก Component จากเครื่องอื่น'" (close)="showCopy = false">
       <form class="space-y-3" (ngSubmit)="copy()">
-        <p class="text-sm text-muted">คัดลอกเฉพาะ Component ที่ใช้งานอยู่ของเครื่องต้นทาง มาใส่ {{ machine.code }} แล้วแก้เฉพาะเครื่องนี้ได้ภายหลัง</p>
+        <p class="text-sm text-muted">
+          @if (mode === 'template') {
+            คัดลอกเฉพาะ Component ที่ใช้งานอยู่ของเครื่องต้นทาง มาเป็นแม่แบบของรุ่น {{ machine.code }} — เครื่องใหม่ของรุ่นนี้จะได้ tree นี้ (เครื่องเดิมไม่เปลี่ยน)
+          } @else {
+            คัดลอกเฉพาะ Component ที่ใช้งานอยู่ของเครื่องต้นทาง มาใส่ {{ machine.code }} แล้วแก้เฉพาะเครื่องนี้ได้ภายหลัง
+          }
+        </p>
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">เครื่องต้นทาง</span>
           <select class="field" name="from" [(ngModel)]="copyFrom">
@@ -167,7 +180,19 @@ interface Form {
 export class ComponentTreeComponent implements OnChanges {
   @Input({ required: true }) machine!: MachineRef;
   @Input() machines: MachineRef[] = [];
+  @Input() mode: 'machine' | 'template' = 'machine'; // B14b
   @Output() changed = new EventEmitter<void>();
+
+  private get api() {
+    return config.apiServer + (this.mode === 'template' ? '/api/model-template' : '/api/component');
+  }
+  private get ownerKey() {
+    return this.mode === 'template' ? 'modelId' : 'machineId';
+  }
+  // machine mode: active nodes in the machine's model template (0 = no button)
+  get templateNodes() {
+    return this.mode === 'machine' ? (this.machine.model?._count?.templates ?? 0) : 0;
+  }
 
   nodes: Comp[] = [];
   rows: TreeRow<Comp>[] = [];
@@ -191,7 +216,7 @@ export class ComponentTreeComponent implements OnChanges {
     return this.nodes.filter((n) => n.status === 'use').length;
   }
   get copySources() {
-    return this.machines.filter((m) => m.id !== this.machine.id && m.componentCount > 0);
+    return this.machines.filter((m) => (this.mode === 'template' || m.id !== this.machine.id) && m.componentCount > 0);
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -212,7 +237,7 @@ export class ComponentTreeComponent implements OnChanges {
   }
 
   private load() {
-    this.http.get<{ results: Comp[] }>(config.apiServer + '/api/component/list', { params: { machineId: this.machine.id } }).subscribe({
+    this.http.get<{ results: Comp[] }>(this.api + '/list', { params: { [this.ownerKey]: this.machine.id } }).subscribe({
       next: (res) => {
         this.nodes = res.results;
         this.refreshRows();
@@ -247,10 +272,8 @@ export class ComponentTreeComponent implements OnChanges {
   }
 
   save() {
-    const body = { ...this.form, machineId: this.machine.id };
-    const req$ = this.form.id
-      ? this.http.put(config.apiServer + '/api/component/update', body)
-      : this.http.post(config.apiServer + '/api/component/create', body);
+    const body = { ...this.form, [this.ownerKey]: this.machine.id };
+    const req$ = this.form.id ? this.http.put(this.api + '/update', body) : this.http.post(this.api + '/create', body);
     req$.subscribe({
       next: () => {
         this.showModal = false;
@@ -271,7 +294,7 @@ export class ComponentTreeComponent implements OnChanges {
       });
       if (!ok.isConfirmed) return;
     }
-    this.http.put(config.apiServer + '/api/component/status', { id: r.node.id, active: !off }).subscribe({
+    this.http.put(this.api + '/status', { id: r.node.id, active: !off }).subscribe({
       next: () => this.done(),
       error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
     });
@@ -290,15 +313,31 @@ export class ComponentTreeComponent implements OnChanges {
   }
 
   copy() {
-    this.http.post<{ result: { copied: number } }>(config.apiServer + '/api/component/copy', { fromMachineId: this.copyFrom, toMachineId: this.machine.id }).subscribe({
-      next: (res) => {
-        this.showCopy = false;
-        AppSwal.fire({ title: `คัดลอกแล้ว ${res.result.copied} รายการ`, icon: 'success', timer: 1400, showConfirmButton: false });
-        this.load();
-        this.changed.emit();
-      },
+    const req$ =
+      this.mode === 'template'
+        ? this.http.post<{ result: { copied: number } }>(this.api + '/from-machine', { modelId: this.machine.id, machineId: this.copyFrom })
+        : this.http.post<{ result: { copied: number } }>(config.apiServer + '/api/component/copy', { fromMachineId: this.copyFrom, toMachineId: this.machine.id });
+    req$.subscribe({
+      next: (res) => this.copied(res.result.copied),
       error: (err) => this.error(err, 'คัดลอกไม่สำเร็จ'),
     });
+  }
+
+  // B14b: seed this (empty) machine from its model's template
+  async useTemplate() {
+    const ok = await AppSwal.fire({ title: `ใช้แม่แบบของรุ่น ${this.machine.model!.name}?`, text: `คัดลอก ${this.templateNodes} รายการมาใส่ ${this.machine.code} แล้วแก้เฉพาะเครื่องนี้ได้ภายหลัง`, icon: 'question', showCancelButton: true, confirmButtonText: 'ใช้แม่แบบ', cancelButtonText: 'ยกเลิก' });
+    if (!ok.isConfirmed) return;
+    this.http.post<{ result: { copied: number } }>(config.apiServer + '/api/component/copy', { fromModelId: this.machine.model!.id, toMachineId: this.machine.id }).subscribe({
+      next: (res) => this.copied(res.result.copied),
+      error: (err) => this.error(err, 'คัดลอกไม่สำเร็จ'),
+    });
+  }
+
+  private copied(n: number) {
+    this.showCopy = false;
+    AppSwal.fire({ title: `คัดลอกแล้ว ${n} รายการ`, icon: 'success', timer: 1400, showConfirmButton: false });
+    this.load();
+    this.changed.emit();
   }
 
   private done() {

@@ -5,6 +5,7 @@ import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
+import { ComponentTreeComponent, MachineRef } from './component-tree.component';
 
 interface MachineModel {
   id: number;
@@ -12,14 +13,16 @@ interface MachineModel {
   status: string; // use | inactive
   updatedAt: string;
   machineCount: number;
+  templateCount: number; // active template nodes (B14b)
 }
 
-// Master data › รุ่นเครื่อง (B14a, spec §5.1). Name only for now (component template per model:
-// B14b). No delete — deactivate; machines keep their model, it just can't be picked for new ones.
+// Master data › รุ่นเครื่อง (B14a, spec §5.1) + แม่แบบ Component ต่อรุ่น (B14b): pick a model → edit its
+// template tree (shared app-component-tree, mode="template"). A new machine of the model starts with
+// a copy of the template; editing it never changes existing machines. No delete — deactivate.
 @Component({
   selector: 'app-machine-model-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, ComponentTreeComponent],
   template: `
     <section class="card animate-fade-up p-5">
       <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -33,10 +36,10 @@ interface MachineModel {
       </div>
       <div class="overflow-x-auto">
         <table class="table-soft">
-          <thead><tr><th class="py-2">รุ่น</th><th class="text-right">เครื่อง</th><th class="w-40"></th></tr></thead>
+          <thead><tr><th class="py-2">รุ่น</th><th class="text-right">เครื่อง</th><th class="text-right">แม่แบบ</th><th class="w-40"></th></tr></thead>
           <tbody>
             @for (m of models; track m.id) {
-              <tr [class.opacity-60]="m.status !== 'use'">
+              <tr class="cursor-pointer" [class.opacity-60]="m.status !== 'use'" [class.bg-primary-tint]="m.id === owner?.id" (click)="pick(m)">
                 <td class="py-2 font-semibold">
                   {{ m.name }}
                   @if (m.status !== 'use') {
@@ -44,22 +47,30 @@ interface MachineModel {
                   }
                 </td>
                 <td class="text-right tabular-nums">{{ m.machineCount }}</td>
+                <td class="text-right whitespace-nowrap tabular-nums" [class.text-muted]="!m.templateCount">{{ m.templateCount ? m.templateCount + ' รายการ' : 'ยังไม่มี' }}</td>
                 <td class="text-right whitespace-nowrap">
                   @if (canEdit) {
-                    <button class="mr-3 cursor-pointer font-semibold text-primary hover:underline" [attr.aria-label]="'แก้ไข ' + m.name" (click)="open(m)">แก้ไข</button>
-                    <button class="cursor-pointer font-semibold hover:underline" [class]="m.status === 'use' ? 'text-danger' : 'text-success'" [attr.aria-label]="(m.status === 'use' ? 'ปิดใช้งาน ' : 'เปิดใช้งาน ') + m.name" (click)="toggleActive(m)">
+                    <button class="mr-3 cursor-pointer font-semibold text-primary hover:underline" [attr.aria-label]="'แก้ไข ' + m.name" (click)="open(m); $event.stopPropagation()">แก้ไข</button>
+                    <button class="cursor-pointer font-semibold hover:underline" [class]="m.status === 'use' ? 'text-danger' : 'text-success'" [attr.aria-label]="(m.status === 'use' ? 'ปิดใช้งาน ' : 'เปิดใช้งาน ') + m.name" (click)="toggleActive(m); $event.stopPropagation()">
                       {{ m.status === 'use' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}
                     </button>
                   }
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="3" class="py-6 text-center text-muted">ยังไม่มีรุ่นเครื่อง</td></tr>
+              <tr><td colspan="4" class="py-6 text-center text-muted">ยังไม่มีรุ่นเครื่อง</td></tr>
             }
           </tbody>
         </table>
       </div>
+      <p class="mt-2 text-sm text-muted">กดที่รุ่นเพื่อแก้แม่แบบ Component — เครื่องใหม่ของรุ่นนั้นจะได้ tree จากแม่แบบอัตโนมัติ (เครื่องเดิมไม่เปลี่ยน)</p>
     </section>
+
+    @if (owner) {
+      <div class="mt-4" aria-label="แม่แบบ Component">
+        <app-component-tree mode="template" [machine]="owner" [machines]="machines" (changed)="load()" />
+      </div>
+    }
 
     <app-modal [open]="showModal" [title]="form.id ? 'แก้ไขรุ่นเครื่อง' : 'เพิ่มรุ่นเครื่อง'" (close)="showModal = false">
       <form class="space-y-3" (ngSubmit)="save()">
@@ -80,6 +91,8 @@ export class MachineModelListComponent implements OnInit {
   models: MachineModel[] = [];
   showModal = false;
   form = { id: 0, name: '', updatedAt: null as string | null };
+  owner: MachineRef | null = null; // the model whose template is open (code = model name)
+  machines: MachineRef[] = []; // sources for "สร้างจากเครื่อง"
 
   constructor(private http: HttpClient, private auth: AuthService) {}
 
@@ -89,6 +102,11 @@ export class MachineModelListComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    this.http.get<{ results: MachineRef[] }>(config.apiServer + '/api/machine/list').subscribe({ next: (res) => (this.machines = res.results) });
+  }
+
+  pick(m: MachineModel) {
+    this.owner = { id: m.id, code: m.name, name: 'แม่แบบ Component', componentCount: m.templateCount };
   }
 
   load() {

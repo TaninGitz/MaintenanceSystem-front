@@ -235,11 +235,12 @@ export class MachineListComponent implements OnInit {
   save() {
     const req$ = this.form.id
       ? this.http.put(config.apiServer + '/api/machine/update', this.form)
-      : this.http.post(config.apiServer + '/api/machine/create', this.form);
+      : this.http.post<{ result?: { componentsFromTemplate?: number } }>(config.apiServer + '/api/machine/create', this.form);
     req$.subscribe({
-      next: () => {
+      next: (res: { result?: { componentsFromTemplate?: number } } | object) => {
         this.showModal = false;
-        AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1200, showConfirmButton: false });
+        const fromTemplate = 'result' in res ? (res.result?.componentsFromTemplate ?? 0) : 0; // B14b
+        AppSwal.fire({ title: 'บันทึกแล้ว', text: fromTemplate ? `ได้ Component จากแม่แบบของรุ่น ${fromTemplate} รายการ` : undefined, icon: 'success', timer: fromTemplate ? 2200 : 1200, showConfirmButton: false });
         this.load();
       },
       error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
