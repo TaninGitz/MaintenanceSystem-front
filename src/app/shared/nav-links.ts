@@ -41,6 +41,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: '/app/login-log', label: 'Login log', labelTh: 'ประวัติ login', permission: 'user.manage', icon: 'key' },
       // edit = calendar.company (ADMIN); SUP (calendar.line) views it — line exceptions are P2 (B5).
       { path: '/app/calendar', label: 'Calendar', labelTh: 'ปฏิทินวันทำงาน', permission: ['calendar.company', 'calendar.line'], icon: 'calendar' },
+      // B12d — ADMIN only (setting.manage)
+      { path: '/app/settings', label: 'Settings', labelTh: 'ค่าระบบ', permission: 'setting.manage', icon: 'cog' },
       { path: '/app/audit-log', label: 'Audit Log', labelTh: 'ประวัติการเปลี่ยนแปลง', permission: 'audit.view', icon: 'history' },
     ],
   },

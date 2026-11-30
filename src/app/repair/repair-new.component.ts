@@ -81,7 +81,7 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
         </fieldset>
 
         <div class="flex flex-col gap-1.5">
-          <span class="text-sm font-semibold">เวลาเครื่องหยุด / เริ่มผิดปกติ <span class="text-danger">*</span> <span class="font-normal text-muted">(ย้อนได้ไม่เกิน 12 ชม.)</span></span>
+          <span class="text-sm font-semibold">เวลาเครื่องหยุด / เริ่มผิดปกติ <span class="text-danger">*</span> @if (maxBackHours) {<span class="font-normal text-muted">(ย้อนได้ไม่เกิน {{ maxBackHours }} ชม.)</span>}</span>
           <!-- DD/MMM/YYYY + 24-hour HH:mm whatever the device locale (user 2026-11-20) -->
           <div class="grid grid-cols-[minmax(0,1fr)_110px] items-start gap-2">
             <app-date-input label="วันที่เครื่องหยุด" [value]="stoppedDate" (valueChange)="stoppedDate = $event" />
@@ -174,6 +174,7 @@ export class RepairNewComponent implements OnInit {
   photos: File[] = [];
   previews: string[] = [];
   saving = false;
+  maxBackHours: number | null = null; // system setting STOPPED_AT_MAX_BACK_HOURS (B12d) — the API enforces it
   created: { id: number; code: string; photoNote: string } | null = null; // success screen (mockup, B8b)
   // opened from the line screen (B8b) → back / cancel / done go there
   readonly fromLine: boolean;
@@ -195,6 +196,7 @@ export class RepairNewComponent implements OnInit {
   }
 
   ngOnInit() {
+    this.http.get<{ STOPPED_AT_MAX_BACK_HOURS: number }>(config.apiServer + '/api/setting/public').subscribe({ next: (r) => (this.maxBackHours = r.STOPPED_AT_MAX_BACK_HOURS) });
     this.http.get<{ results: Machine[] }>(config.apiServer + '/api/machine/list').subscribe({
       next: (res) => {
         this.machines = res.results;

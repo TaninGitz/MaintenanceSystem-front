@@ -10,7 +10,7 @@ import { DateInputComponent } from '../shared/date-input/date-input.component';
 
 // Every entityType you log against — a fixed enum-like set, kept flat here rather than fetched.
 // Add your own resource names here as you wire logAudit(...) into new controllers.
-const ENTITY_TYPES = ['CompanyHoliday', 'Component', 'ComponentType', 'Department', 'FailureCode', 'Line', 'LineCalendarException', 'Machine', 'RepairRequest', 'Role', 'User', 'WeeklyOffDay', 'WorkLog'];
+const ENTITY_TYPES = ['CompanyHoliday', 'Component', 'ComponentType', 'Department', 'EmployeeCard', 'FailureCode', 'Line', 'LineCalendarException', 'Machine', 'RepairRequest', 'Role', 'SystemSetting', 'User', 'WeeklyOffDay', 'WorkLog'];
 
 // Audit trail viewer — one global filterable, read-only page (not a per-row "history" link
 // scattered across every master CRUD page, which would multiply scope). The one place to look
