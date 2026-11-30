@@ -22,7 +22,8 @@ import { A11yModule } from '@angular/cdk/a11y';
         (click)="close.emit()"
       >
         <div
-          class="w-full max-w-lg animate-fade-up rounded-[26px] bg-white shadow-xl"
+          class="w-full animate-fade-up rounded-[26px] bg-white shadow-xl"
+          [class]="wide ? 'max-w-5xl' : 'max-w-lg'"
           cdkTrapFocus
           cdkTrapFocusAutoCapture
           (click)="$event.stopPropagation()"
@@ -50,5 +51,6 @@ import { A11yModule } from '@angular/cdk/a11y';
 export class ModalComponent {
   @Input() open = false;
   @Input() title = '';
+  @Input() wide = false; // tables (e.g. import preview) — max-w-5xl instead of max-w-lg
   @Output() close = new EventEmitter<void>();
 }

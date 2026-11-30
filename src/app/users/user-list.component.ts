@@ -9,6 +9,7 @@ import { AuthService } from '../services/auth.service';
 import { ROLE_LABELS } from '../shared/roles';
 import { ROLE_ORDER, rolesText, toggleRole, userStatusBadge } from '../shared/users';
 import { UserCardsComponent } from './user-cards.component';
+import { UserImportComponent } from './user-import.component';
 
 interface Dept {
   id: number;
@@ -43,13 +44,14 @@ interface Form {
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent, UserCardsComponent],
+  imports: [FormsModule, ModalComponent, UserCardsComponent, UserImportComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
         <h2 class="page-title">ผู้ใช้</h2>
         <span class="text-sm text-muted">{{ total }} คน</span>
-        <button type="button" class="btn-primary ml-auto h-11 px-5 text-sm" (click)="openCreate()">+ เพิ่มผู้ใช้</button>
+        <button type="button" class="btn-ghost ml-auto h-11 px-5 text-sm" (click)="importOpen = true">นำเข้า Excel</button>
+        <button type="button" class="btn-primary h-11 px-5 text-sm" (click)="openCreate()">+ เพิ่มผู้ใช้</button>
       </div>
 
       <section class="card animate-fade-up p-4">
@@ -115,6 +117,8 @@ interface Form {
         }
       </section>
     </div>
+
+    <app-user-import [open]="importOpen" (close)="importOpen = false" (imported)="reload()" />
 
     <app-modal [open]="!!form" [title]="form?.id ? 'แก้ไขผู้ใช้' : 'เพิ่มผู้ใช้'" (close)="form = null">
       @if (form; as f) {
@@ -193,6 +197,7 @@ export class UserListComponent implements OnInit {
   form: Form | null = null;
   temp: { who: string; password: string } | null = null;
   cardsOf: UserRow | null = null;
+  importOpen = false;
   copied = false;
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
