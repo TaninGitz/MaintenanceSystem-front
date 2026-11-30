@@ -1,7 +1,7 @@
 // Display rules for a calendar day from GET /api/calendar/month (B5/B5b). Which day is off and
 // who may edit is decided by the API (utils/workCalendar) — this file only labels and colours.
-// B15: a day may be off only for some minutes — offRanges [start, end) in minutes of the local day
-// (whole day = [0, 1440)); partial = off for some ranges but not the whole day.
+// B15: a day may be off only for some minutes — offRanges [start, end) in minutes since the day
+// starts (B17: 07:00; whole day = [0, 1440)); partial = off for some ranges but not the whole day.
 import { WEEKDAYS } from './month-grid';
 
 export type DayReason = 'holiday' | 'weekly' | 'line_off' | 'line_work' | null;
@@ -26,11 +26,23 @@ const isException = (d: DayBase) => d.reason === 'line_off' || d.reason === 'lin
 const pad = (n: number) => String(n).padStart(2, '0');
 
 // ---- time text (B15) ----
-export function minToHHmm(m: number): string {
-  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+// B17: a calendar day runs 07:00 → 07:00 next day (every line); the API sends ranges as minutes
+// since 07:00 (0 … 1440) and takes clock 'HH:mm' text back — this side only turns minutes into text.
+const DAY_START_MIN = 7 * 60;
+const minToHHmm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+
+// Minutes since 07:00 → clock 'HH:mm'. As an end, midnight reads 24:00 (07:00 stays 07:00).
+export function opToHHmm(op: number, isEnd = false): string {
+  const clock = (op + DAY_START_MIN) % 1440;
+  return isEnd && clock === 0 ? '24:00' : minToHHmm(clock);
 }
 export function rangeText([s, e]: MinRange): string {
-  return `${minToHHmm(s)}–${minToHHmm(e)}`;
+  return `${opToHHmm(s)}–${opToHHmm(e, true)}`;
+}
+
+// B17: today's calendar day in Bangkok — before 07:00 it is still yesterday.
+export function opToday(nowMs = Date.now()): string {
+  return new Date(nowMs + 7 * 3600 * 1000 - DAY_START_MIN * 60000).toISOString().slice(0, 10);
 }
 const rangesText = (ranges: MinRange[] | undefined) => (ranges ?? []).map(rangeText).join(', ');
 
@@ -133,7 +145,7 @@ export type WeeklyPartial = Record<string, MinRange>;
 
 export function partialRows(p: WeeklyPartial | null | undefined): PartialRow[] {
   return Object.entries(p ?? {})
-    .map(([d, [s, e]]) => ({ day: +d, start: minToHHmm(s), end: minToHHmm(e) }))
+    .map(([d, [s, e]]) => ({ day: +d, start: opToHHmm(s), end: opToHHmm(e, true) }))
     .sort((a, b) => a.day - b.day);
 }
 

@@ -24,8 +24,9 @@ import {
   dayTitle,
   dayTone,
   exceptionOptions,
-  minToHHmm,
   normalOf,
+  opToHHmm,
+  opToday,
   partialBody,
   partialLabel,
   partialRows,
@@ -50,7 +51,7 @@ interface PreviewRow { row: number; date: string | null; name: string; startMin?
   template: `
     <div class="flex flex-col gap-4">
       <h2 class="page-title animate-fade-up">ปฏิทินวันทำงาน</h2>
-      <p class="-mt-2 text-sm text-muted">ใช้หักวันที่ไลน์ไม่มีแผนทำงานออกจาก Downtime สุทธิ · ช่างยังรับงานในวันหยุดได้ตามปกติ</p>
+      <p class="-mt-2 text-sm text-muted">ใช้หักวันที่ไลน์ไม่มีแผนทำงานออกจาก Downtime สุทธิ · ช่างยังรับงานในวันหยุดได้ตามปกติ · 1 วัน = 07:00 ถึง 07:00 ของวันถัดไป (กะดึกนับเป็นของวันก่อน)</p>
 
       <!-- minmax(0,…): keeps grid items from pushing the page wider than a phone -->
       <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
@@ -117,7 +118,7 @@ interface PreviewRow { row: number; date: string | null; name: string; startMin?
             </div>
           }
           <div class="mt-4 flex flex-wrap gap-4 text-xs text-muted">
-            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-soft ring-1 ring-line"></span>วันทำงาน (24 ชม.)</span>
+            <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-soft ring-1 ring-line"></span>วันทำงาน (07:00 → 07:00 วันถัดไป)</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-neutral-tint"></span>วันหยุดประจำสัปดาห์</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-danger-tint"></span>วันหยุดบริษัท</span>
             <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded bg-hold-tint"></span>ข้อยกเว้นรายไลน์ (OT / หยุดเฉพาะไลน์)</span>
@@ -271,7 +272,7 @@ interface PreviewRow { row: number; date: string | null; name: string; startMin?
           }
         </div>
         @if (!f.whole) {
-          <span class="text-xs text-muted">24 ชม. เช่น 13:00–24:00 (24:00 = ถึงเที่ยงคืน) · ไม่ข้ามวัน{{ hint ? ' · ' + hint : '' }}</span>
+          <span class="text-xs text-muted">วันทำงาน 07:00 → 07:00 วันถัดไป · เช่น หยุดตั้งแต่ 13:00 = 13:00–07:00, กะดึก = 19:00–07:00{{ hint ? ' · ' + hint : '' }}</span>
         }
       </div>
     </ng-template>
@@ -279,7 +280,7 @@ interface PreviewRow { row: number; date: string | null; name: string; startMin?
     <!-- B15 weekly half days: rows "weekday + off from–to" (a weekday off all day can't also be half) -->
     <ng-template #partialEditor let-rows let-days="days">
       <div class="mt-3">
-        <p class="mb-1.5 text-sm font-semibold">หยุดบางช่วง <span class="font-normal text-muted">(เช่น เสาร์หยุดตั้งแต่ 12:00 → 12:00–24:00)</span></p>
+        <p class="mb-1.5 text-sm font-semibold">หยุดบางช่วง <span class="font-normal text-muted">(เช่น เสาร์หยุดตั้งแต่ 12:00 → 12:00–07:00 = ถึงเช้าวันอาทิตย์)</span></p>
         @for (r of rows; track $index) {
           <div class="mb-1.5 flex items-center gap-2">
             <select class="field h-10 w-24 shrink-0 px-2" aria-label="วัน" [(ngModel)]="r.day" [ngModelOptions]="{ standalone: true }">
@@ -450,8 +451,8 @@ export class CalendarPageComponent implements OnInit {
   rangeText = rangeText;
 
   constructor(private http: HttpClient, private auth: AuthService) {
-    // Today in Bangkok (the calendar's timezone), independent of the device setting.
-    this.today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    // Today's calendar day in Bangkok, independent of the device setting (B17: before 07:00 = yesterday).
+    this.today = opToday();
     this.year = +this.today.slice(0, 4);
     this.month = +this.today.slice(5, 7);
   }
@@ -581,7 +582,7 @@ export class CalendarPageComponent implements OnInit {
   }
   addPartial(rows: PartialRow[], days: Set<number>) {
     const free = this.freeDays(rows, days);
-    rows.push({ day: free.includes(6) ? 6 : (free[0] ?? null), start: '12:00', end: '24:00' }); // Saturday afternoon = the usual case
+    rows.push({ day: free.includes(6) ? 6 : (free[0] ?? null), start: '12:00', end: '07:00' }); // Saturday from noon to the next day's 07:00 = the usual case
   }
 
   saveFactory() {
@@ -728,7 +729,7 @@ export class CalendarPageComponent implements OnInit {
   // B15 "ทั้งวัน / ช่วงเวลา": saved minutes ↔ form · form → API startTime/endTime (null = whole day;
   // the API checks the times and that end is after start).
   private rangeForm(startMin: number | null, endMin: number | null) {
-    return startMin != null && endMin != null ? { whole: false, start: minToHHmm(startMin), end: minToHHmm(endMin) } : { whole: true, start: '', end: '' };
+    return startMin != null && endMin != null ? { whole: false, start: opToHHmm(startMin), end: opToHHmm(endMin, true) } : { whole: true, start: '', end: '' };
   }
   private rangeBody(f: { whole: boolean; start: string; end: string }) {
     return f.whole ? { startTime: null, endTime: null } : { startTime: f.start.trim(), endTime: f.end.trim() };
