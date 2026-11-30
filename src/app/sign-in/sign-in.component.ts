@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { IconComponent } from '../shared/icon/icon.component';
-import AppSwal from '../shared/swal-theme';
+import AppSwal, { ToastSwal } from '../shared/swal-theme';
 import { KeyStroke, appendKey, cardNoOf, isCardSwipe } from '../shared/card-swipe';
 import { safeReturnUrl } from '../shared/return-url';
 
@@ -164,6 +164,8 @@ export class SignInComponent implements OnInit, OnDestroy {
   // Back to where the guard sent us from (e.g. a scanned machine QR), else /app.
   private goBack() {
     this.router.navigateByUrl(safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl')));
+    // user 2026-11-30: say it worked — a toast, so a card tap at the line stays quick
+    ToastSwal.fire({ icon: 'success', title: `ยินดีต้อนรับ ${this.auth.currentUser?.name ?? ''}`.trim() });
   }
 
   private fail(title: string, err: { error?: { message?: string; error?: string } }) {

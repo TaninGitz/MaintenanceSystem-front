@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import config from '../../config';
-import AppSwal from '../shared/swal-theme';
+import { ToastSwal } from '../shared/swal-theme';
 import { Note, mergeNotifications, needsBeep, toastFor } from '../shared/notifications';
 import { playBeep } from '../shared/beep';
 
@@ -10,7 +10,7 @@ const POLL_MS = 15_000; // spec §9.1: polling 15–30 s (SSE → Backlog)
 const MAX_LIST = 30;
 const SOUND_KEY = 'notify.sound'; // per device: a line tablet may want it off
 
-const Toast = AppSwal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 5000, timerProgressBar: true });
+const Toast = ToastSwal.mixin({ timer: 5000, timerProgressBar: true });
 
 // In-app notifications (B10). Started by the app shell while signed in. Polling is plain HTTP —
 // IdleService counts only real user input, so it never keeps a session alive (B2c rule).

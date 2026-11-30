@@ -10,6 +10,11 @@ import { IdleService } from '../../services/idle.service';
 import { formatCountdown, shouldShowCountdown } from '../../shared/idle-countdown';
 import { NotificationService } from '../../services/notification.service';
 import { NotificationBellComponent } from '../notification-bell.component';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import config from '../../../config';
+import AppSwal, { ToastSwal } from '../../shared/swal-theme';
+import { logoutWarning } from '../../shared/logout';
 
 // App shell (mockup V2Board/V2Master): white rounded sidebar 216px on PC (lg+), collapsing
 // to a top bar + slide-in drawer below lg. The nav is driven by shared/nav-links.ts
@@ -136,7 +141,13 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   links: NavLink[];
   menuOpen = false;
 
-  constructor(public auth: AuthService, public idle: IdleService, private router: Router, private notifications: NotificationService) {
+  constructor(
+    public auth: AuthService,
+    public idle: IdleService,
+    private router: Router,
+    private notifications: NotificationService,
+    private http: HttpClient,
+  ) {
     this.links = visibleNavLinks(this.auth);
   }
 
@@ -172,7 +183,31 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
     return roleLabel(this.auth.currentUser?.roles[0]);
   }
 
-  logout() {
-    this.auth.logout().subscribe(() => this.router.navigate(['/sign-in']));
+  // user 2026-11-30: ask first (warn if my work timer is still running), then confirm it happened.
+  async logout() {
+    const warn = this.auth.hasPermission('repair.work') ? await this.runningWorkWarning() : null;
+    const res = await AppSwal.fire({
+      title: 'ออกจากระบบ?',
+      text: warn ?? undefined,
+      icon: warn ? 'warning' : 'question',
+      showCancelButton: true,
+      confirmButtonText: 'ออกจากระบบ',
+      cancelButtonText: 'ยกเลิก',
+    });
+    if (!res.isConfirmed) return;
+    this.auth.logout().subscribe(() => {
+      this.router.navigate(['/sign-in']);
+      ToastSwal.fire({ icon: 'success', title: 'ออกจากระบบแล้ว' });
+    });
+  }
+
+  // Technicians: is a WorkLog of mine still running? (my jobs from the queue) — best effort.
+  private async runningWorkWarning(): Promise<string | null> {
+    try {
+      const q = await firstValueFrom(this.http.get<{ mine: { code: string; myWorkingSince?: string | null }[] }>(config.apiServer + '/api/repair/queue'));
+      return logoutWarning(q.mine ?? []);
+    } catch {
+      return null; // can't tell — still let them sign out
+    }
   }
 }

@@ -19,6 +19,9 @@ const SIMPLE_CONFIRM: Record<string, string> = {
   confirm: 'ยืนยันว่าเครื่องใช้งานได้แล้ว — ปิดงาน',
   join: 'เข้าร่วมงานนี้ในฐานะผู้ช่วย',
   leave: 'ออกจากงานนี้ — เวลาที่ทำไปแล้วยังนับอยู่',
+  // user 2026-11-30: confirm the timer buttons too (startWork used to do nothing without another job running)
+  startWork: 'เริ่มจับเวลาของคุณในงานนี้',
+  stopWork: 'หยุดจับเวลาของคุณในงานนี้ — กด "เริ่มทำ" ใหม่ได้ภายหลัง',
 };
 const REASON_LABEL: Record<string, string> = { hold: 'รออะไหล่ / ผู้รับเหมา — ระบุสิ่งที่รอ', rework: 'เหตุผลที่ตีกลับ', cancel: 'เหตุผลที่ยกเลิก' };
 
@@ -150,8 +153,6 @@ export class RepairActionsComponent {
       const text = [SIMPLE_CONFIRM[a], warn].filter(Boolean).join('\n\n');
       const res = await AppSwal.fire({ title: this.label(a), text, icon: warn ? 'warning' : 'question', showCancelButton: true, confirmButtonText: this.label(a), cancelButtonText: 'ยกเลิก' });
       if (res.isConfirmed) this.send({ action: a });
-    } else if (a === 'stopWork') {
-      this.send({ action: a });
     } else if (REASON_LABEL[a]) {
       this.reason = '';
       this.holdRows = [];
