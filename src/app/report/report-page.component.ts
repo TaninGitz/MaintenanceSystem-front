@@ -10,6 +10,8 @@ import { DateInputComponent } from '../shared/date-input/date-input.component';
 import { downloadBlob, buildExportFilename } from '../shared/file-download';
 import { formatDMY } from '../shared/date-format';
 import { ReportExtra, ReportExtraComponent } from './report-extra.component';
+import { ReportPartsComponent } from './report-parts.component';
+import { ReportParts } from '../shared/report-parts';
 import {
   activePreset,
   barPct,
@@ -45,6 +47,7 @@ interface ParetoItem {
   cumPct: number;
 }
 interface Summary extends ReportExtra {
+  parts: ReportParts; // B13c
   kpi: {
     total: number;
     lineStop: number;
@@ -77,7 +80,7 @@ const PARETO_BARS = 10;
 @Component({
   selector: 'app-report-page',
   standalone: true,
-  imports: [FormsModule, DateInputComponent, ReportExtraComponent],
+  imports: [FormsModule, DateInputComponent, ReportExtraComponent, ReportPartsComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -307,6 +310,7 @@ const PARETO_BARS = 10;
         </section>
 
         <app-report-extra [s]="s" />
+        <app-report-parts [parts]="s.parts" />
       } @else {
         <p class="py-10 text-center text-muted">{{ loading ? 'กำลังโหลด...' : 'โหลดข้อมูลไม่สำเร็จ' }}</p>
       }
