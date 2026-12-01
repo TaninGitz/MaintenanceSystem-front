@@ -109,7 +109,7 @@ interface ListResult {
 export class HomeComponent implements OnInit {
   readonly tiles = HOME_TILES;
   readonly myOpen = MY_OPEN;
-  counts: Record<string, number> = {};
+  counts: Partial<Record<string, number>> = {}; // missing key = not loaded / failed → template shows "–"
   mine: Row[] = [];
   mineTotal = 0;
   loadingMine = true;
