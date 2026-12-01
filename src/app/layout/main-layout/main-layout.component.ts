@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ApplicationRef, Component, EnvironmentInjector, OnDestroy, OnInit } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
@@ -53,7 +53,17 @@ import { logoutWarning } from '../../shared/logout';
         }
       </nav>
 
-      <div class="mt-auto flex items-center gap-2.5 rounded-[18px] bg-soft p-2.5">
+      <!-- B20 — guide for the page you're on (lazy: guide/guide-open.ts) -->
+      <button
+        type="button"
+        class="mt-auto mb-2 flex h-[46px] cursor-pointer items-center gap-2.5 rounded-[14px] px-3 text-[15px] text-muted transition-colors hover:bg-soft hover:text-primary"
+        (click)="menuOpen = false; openGuide()"
+      >
+        <app-icon name="help" class="h-5 w-5" />
+        วิธีใช้งาน
+      </button>
+
+      <div class="flex items-center gap-2.5 rounded-[18px] bg-soft p-2.5">
         @if (auth.currentUser; as me) {
           <app-user-avatar [userId]="me.id" [name]="me.name" [hasPhoto]="me.hasPhoto" class="h-[38px] w-[38px] bg-[#FFE6D5] text-[13px] text-[#9A3D0B]" />
         }
@@ -108,6 +118,15 @@ import { logoutWarning } from '../../shared/logout';
             </span>
           }
           <app-notification-bell [class.ml-auto]="!isCardSession" />
+          <button
+            type="button"
+            class="-ml-2 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-primary"
+            aria-label="วิธีใช้งาน"
+            title="วิธีใช้งาน"
+            (click)="openGuide()"
+          >
+            <app-icon name="help" class="h-[22px] w-[22px]" />
+          </button>
         </header>
 
         @if (showIdleWarning) {
@@ -147,6 +166,8 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
     private router: Router,
     private notifications: NotificationService,
     private http: HttpClient,
+    private appRef: ApplicationRef,
+    private injector: EnvironmentInjector,
   ) {
     this.links = visibleNavLinks(this.auth);
   }
@@ -160,6 +181,11 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   ngOnDestroy() {
     this.idle.stop();
     this.notifications.stop();
+  }
+
+  async openGuide() {
+    const { openGuide } = await import('../../guide/guide-open'); // dynamic — keeps the guide out of the initial bundle
+    await openGuide(this.appRef, this.injector, this.auth, this.router.url);
   }
 
   get isCardSession(): boolean {

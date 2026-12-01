@@ -27,7 +27,8 @@ export type IconName =
   | 'dashboard'
   | 'history'
   | 'wrench'
-  | 'card';
+  | 'card'
+  | 'help';
 
 // Small inline-SVG icon set (Heroicons-mini style paths) — no icon library dependency,
 // consistent with the template's conservative-stack philosophy (GUIDE §4). Usage:
@@ -43,6 +44,9 @@ export type IconName =
       }
       @case ('card') {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M6.5 10h4M6.5 14h6"/><path d="M19 9.5a4 4 0 0 1 0 5M21 7.5a7 7 0 0 1 0 9"/></svg>
+      }
+      @case ('help') {
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM8.94 6.94a.75.75 0 11-1.061-1.061 3 3 0 112.871 5.026v.345a.75.75 0 01-1.5 0v-.5c0-.72.57-1.172 1.081-1.287A1.5 1.5 0 108.94 6.94zM10 15a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
       }
       @case ('edit') {
         <svg viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-8.5 8.5a2 2 0 01-.878.507l-3 .857a.5.5 0 01-.618-.618l.857-3a2 2 0 01.507-.878l8.5-8.5z"/></svg>

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ApplicationRef, Component, EnvironmentInjector, OnDestroy, OnInit } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -28,7 +28,17 @@ import { safeReturnUrl } from '../shared/return-url';
           <span class="text-lg font-bold">ระบบแจ้งซ่อม</span>
           <span class="text-[13px] text-muted">Maintenance Request</span>
         </span>
-        <span class="ml-auto inline-flex h-10 items-center rounded-full bg-ink px-4 font-semibold text-white tabular-nums">
+        <!-- B20 — public guide topics only (signed out) -->
+        <button
+          type="button"
+          class="ml-auto inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-white px-3 text-sm font-semibold text-muted shadow-card hover:text-primary"
+          (click)="openGuide()"
+        >
+          <app-icon name="help" class="h-5 w-5" />
+          <span class="hidden sm:inline">วิธีใช้งาน</span>
+          <span class="sr-only sm:hidden">วิธีใช้งาน</span>
+        </button>
+        <span class="inline-flex h-10 items-center rounded-full bg-ink px-4 font-semibold text-white tabular-nums">
           {{ now | date: 'HH:mm' }}
         </span>
       </header>
@@ -102,7 +112,18 @@ export class SignInComponent implements OnInit, OnDestroy {
   private keys: KeyStroke[] = [];
   private beforeBurst = { employeeCode: '', password: '' };
 
-  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute) {}
+  constructor(
+    private auth: AuthService,
+    private router: Router,
+    private route: ActivatedRoute,
+    private appRef: ApplicationRef,
+    private injector: EnvironmentInjector,
+  ) {}
+
+  async openGuide() {
+    const { openGuide } = await import('../guide/guide-open'); // dynamic — not in the initial bundle
+    await openGuide(this.appRef, this.injector, null, this.router.url);
+  }
 
   ngOnInit() {
     // Capture phase: we must see (and possibly swallow) the reader's Enter before the
