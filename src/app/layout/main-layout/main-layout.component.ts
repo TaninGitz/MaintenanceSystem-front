@@ -3,7 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink, RouterLinkActive, RouterOutlet, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { IconComponent } from '../../shared/icon/icon.component';
-import { initials } from '../../shared/initials';
+import { UserAvatarComponent } from '../../shared/user-avatar/user-avatar.component';
 import { roleLabel } from '../../shared/roles';
 import { NavLink, visibleNavLinks } from '../../shared/nav-links';
 import { IdleService } from '../../services/idle.service';
@@ -22,7 +22,7 @@ import { logoutWarning } from '../../shared/logout';
 @Component({
   selector: 'app-main-layout',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, IconComponent, NotificationBellComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, IconComponent, NotificationBellComponent, UserAvatarComponent],
   template: `
     <ng-template #navPanel>
       <div class="flex items-center gap-2.5 px-2 pb-5">
@@ -54,9 +54,9 @@ import { logoutWarning } from '../../shared/logout';
       </nav>
 
       <div class="mt-auto flex items-center gap-2.5 rounded-[18px] bg-soft p-2.5">
-        <span class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-[#FFE6D5] text-[13px] font-bold text-[#9A3D0B]">
-          {{ userInitials }}
-        </span>
+        @if (auth.currentUser; as me) {
+          <app-user-avatar [userId]="me.id" [name]="me.name" [hasPhoto]="me.hasPhoto" class="h-[38px] w-[38px] bg-[#FFE6D5] text-[13px] text-[#9A3D0B]" />
+        }
         <span class="flex min-w-0 flex-col leading-tight">
           <span class="truncate text-sm font-semibold" [title]="auth.currentUser?.name ?? ''">{{ auth.currentUser?.name }}</span>
           <span class="truncate text-xs text-muted">{{ userRole }}</span>
@@ -173,10 +173,6 @@ export class MainLayoutComponent implements OnInit, OnDestroy {
   get showIdleWarning(): boolean {
     const user = this.auth.currentUser;
     return user?.loginMethod === 'password' && shouldShowCountdown('password', this.idle.remaining);
-  }
-
-  get userInitials(): string {
-    return initials(this.auth.currentUser?.name);
   }
 
   get userRole(): string {

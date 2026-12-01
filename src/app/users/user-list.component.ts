@@ -10,6 +10,9 @@ import { ROLE_LABELS } from '../shared/roles';
 import { ROLE_ORDER, rolesText, toggleRole, userStatusBadge } from '../shared/users';
 import { UserCardsComponent } from './user-cards.component';
 import { UserImportComponent } from './user-import.component';
+import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
+import { UserPhotoService } from '../services/user-photo.service';
+import { compressImage } from '../repair/photo-compress';
 
 interface Dept {
   id: number;
@@ -28,6 +31,7 @@ interface UserRow {
   hasPassword: boolean;
   mustChangePassword: boolean;
   activeCards: number;
+  hasPhoto: boolean;
   updatedAt: string;
 }
 interface Form {
@@ -36,6 +40,7 @@ interface Form {
   name: string;
   departmentId: string;
   roles: string[];
+  hasPhoto: boolean;
   updatedAt: string | null;
 }
 
@@ -44,7 +49,7 @@ interface Form {
 @Component({
   selector: 'app-user-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent, UserCardsComponent, UserImportComponent],
+  imports: [FormsModule, ModalComponent, UserCardsComponent, UserImportComponent, UserAvatarComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -87,8 +92,13 @@ interface Form {
               <tr [class.opacity-60]="u.status !== 'use'">
                 <td class="py-2 pl-5 font-mono font-semibold whitespace-nowrap">{{ u.employeeCode }}</td>
                 <td>
-                  {{ u.name }}
-                  @if (u.mustChangePassword) {<span class="block text-xs text-hold-ink">ยังไม่เปลี่ยนรหัสชั่วคราว</span>}
+                  <div class="flex items-center gap-2.5">
+                    <app-user-avatar [userId]="u.id" [name]="u.name" [hasPhoto]="u.hasPhoto" class="h-9 w-9 bg-primary-tint text-xs text-primary" />
+                    <span class="min-w-0">
+                      {{ u.name }}
+                      @if (u.mustChangePassword) {<span class="block text-xs text-hold-ink">ยังไม่เปลี่ยนรหัสชั่วคราว</span>}
+                    </span>
+                  </div>
                 </td>
                 <td class="whitespace-nowrap">{{ u.department ? u.department.code + (u.department.status === 'use' ? '' : ' (ลบแล้ว)') : '—' }}</td>
                 <td class="max-w-[260px]">{{ rolesText(u.roles) }}</td>
@@ -123,6 +133,24 @@ interface Form {
     <app-modal [open]="!!form" [title]="form?.id ? 'แก้ไขผู้ใช้' : 'เพิ่มผู้ใช้'" (close)="form = null">
       @if (form; as f) {
         <form class="flex flex-col gap-4" (ngSubmit)="save(f)">
+          @if (f.id; as id) {
+            <div class="flex items-center gap-4">
+              <app-user-avatar [userId]="id" [name]="f.name" [hasPhoto]="f.hasPhoto" class="h-20 w-20 bg-primary-tint text-xl text-primary" />
+              <div class="flex flex-col gap-1.5">
+                <span class="text-sm font-semibold">รูปพนักงาน</span>
+                <div class="flex flex-wrap gap-2">
+                  <label class="btn-ghost h-9 cursor-pointer px-3 text-sm" [class.pointer-events-none]="photoBusy" [class.opacity-60]="photoBusy">
+                    {{ photoBusy ? 'กำลังบันทึก...' : f.hasPhoto ? 'เปลี่ยนรูป' : 'อัปโหลดรูป' }}
+                    <input type="file" accept="image/*" class="sr-only" aria-label="เลือกรูปพนักงาน" [disabled]="photoBusy" (change)="pickPhoto(f, $event)" />
+                  </label>
+                  @if (f.hasPhoto) {
+                    <button type="button" class="btn-ghost h-9 px-3 text-sm text-danger" [disabled]="photoBusy" (click)="removePhoto(f)">ลบรูป</button>
+                  }
+                </div>
+                <span class="text-xs text-muted">รูปมีผลทันที ไม่ต้องกดบันทึก</span>
+              </div>
+            </div>
+          }
           <label class="flex flex-col gap-1.5">
             <span class="text-sm font-semibold">รหัสพนักงาน <span class="text-danger">*</span> @if (f.id) {<span class="font-normal text-muted">(แก้ไม่ได้ — ใช้ login)</span>}</span>
             <input class="field font-mono" name="employeeCode" maxlength="30" [disabled]="!!f.id" [(ngModel)]="f.employeeCode" />
@@ -198,11 +226,12 @@ export class UserListComponent implements OnInit {
   temp: { who: string; password: string } | null = null;
   cardsOf: UserRow | null = null;
   importOpen = false;
+  photoBusy = false;
   copied = false;
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private http: HttpClient, private auth: AuthService) {}
+  constructor(private http: HttpClient, private auth: AuthService, private photos: UserPhotoService) {}
 
   get myId() {
     return this.auth.currentUser?.id ?? null;
@@ -246,10 +275,10 @@ export class UserListComponent implements OnInit {
   }
 
   openCreate() {
-    this.form = { id: null, employeeCode: '', name: '', departmentId: '', roles: [], updatedAt: null };
+    this.form = { id: null, employeeCode: '', name: '', departmentId: '', roles: [], hasPhoto: false, updatedAt: null }; // photo: after the user exists
   }
   openEdit(u: UserRow) {
-    this.form = { id: u.id, employeeCode: u.employeeCode, name: u.name, departmentId: u.departmentId ? String(u.departmentId) : '', roles: [...u.roles], updatedAt: u.updatedAt };
+    this.form = { id: u.id, employeeCode: u.employeeCode, name: u.name, departmentId: u.departmentId ? String(u.departmentId) : '', roles: [...u.roles], hasPhoto: u.hasPhoto, updatedAt: u.updatedAt };
   }
 
   async save(f: Form) {
@@ -297,6 +326,35 @@ export class UserListComponent implements OnInit {
       this.reload();
     } catch (err: any) {
       this.error(err, 'บันทึกไม่สำเร็จ');
+    }
+  }
+
+  // ---- รูปพนักงาน (B19) — saved at once; the new updatedAt keeps the open form's lock token valid
+  async pickPhoto(f: Form, ev: Event) {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // picking the same file again still fires (change)
+    if (file && f.id) await this.photoChange(f, true, async () => this.photos.setPhoto(f.id!, await compressImage(file)));
+  }
+
+  async removePhoto(f: Form) {
+    if (!f.id) return;
+    const ok = await DangerSwal.fire({ title: 'ลบรูปพนักงาน', text: `${f.employeeCode} · ${f.name} จะแสดงเป็นอักษรย่อแทน`, showCancelButton: true, confirmButtonText: 'ลบรูป', cancelButtonText: 'ยกเลิก' });
+    if (ok.isConfirmed) await this.photoChange(f, false, () => this.photos.removePhoto(f.id!));
+  }
+
+  private async photoChange(f: Form, hasPhoto: boolean, run: () => Promise<string>) {
+    this.photoBusy = true;
+    try {
+      f.updatedAt = await run();
+      f.hasPhoto = hasPhoto;
+      if (f.id === this.myId) this.auth.setHasPhoto(hasPhoto);
+      this.reload();
+    } catch (err: any) {
+      // compressImage throws a plain Error with a Thai message; HTTP errors carry the API's
+      this.error(err, err?.status === undefined && err?.message ? err.message : 'บันทึกรูปไม่สำเร็จ');
+    } finally {
+      this.photoBusy = false;
     }
   }
 

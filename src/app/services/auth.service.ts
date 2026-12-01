@@ -10,6 +10,7 @@ export interface CurrentUser {
   employeeCode: string;
   name: string;
   departmentId: number | null;
+  hasPhoto: boolean; // B19 — the photo itself: UserPhotoService
   roles: string[]; // exactly one role per user (spec §3) — roles[0]
   permissions: string[];
   mustChangePassword: boolean;
@@ -20,7 +21,7 @@ export interface CurrentUser {
 interface AuthResponse {
   message: string;
   accessToken: string;
-  user: { id: number; employeeCode: string; name: string; departmentId: number | null; roles: string[] };
+  user: { id: number; employeeCode: string; name: string; departmentId: number | null; roles: string[]; hasPhoto?: boolean };
   mustChangePassword: boolean;
   loginMethod: LoginMethod;
   idleTimeoutSec: number;
@@ -58,6 +59,7 @@ export class AuthService {
       employeeCode: res.user.employeeCode,
       name: res.user.name,
       departmentId: res.user.departmentId,
+      hasPhoto: !!res.user.hasPhoto,
       roles: res.user.roles,
       permissions,
       mustChangePassword: res.mustChangePassword,
@@ -69,6 +71,12 @@ export class AuthService {
   private clearSession() {
     this.accessToken = null;
     this.currentUserSubject.next(null);
+  }
+
+  /** B19 — an ADMIN changed their own photo on the users page. */
+  setHasPhoto(hasPhoto: boolean) {
+    const u = this.currentUserSubject.value;
+    if (u) this.currentUserSubject.next({ ...u, hasPhoto });
   }
 
   getAccessToken(): string | null {

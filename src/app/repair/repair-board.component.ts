@@ -7,7 +7,7 @@ import { NotificationService } from '../services/notification.service';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
 import { formatDuration } from '../shared/format-duration';
-import { initials } from '../shared/initials';
+import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
 import { roleLabel } from '../shared/roles';
 import { boardCardMeta } from '../shared/repair';
 import { PartLineView, partsSummary } from '../shared/repair-parts';
@@ -48,6 +48,7 @@ interface Board {
   summary: { stopped: { count: number; longestSince: string | null }; open: { count: number; overdue: number }; working: { repair: number; hold: number }; done: { count: number } };
   columns: { open: Card[]; working: Card[]; hold: Card[]; done: Card[] };
   technicians: TechLoad[];
+  photoIds: number[]; // B19 — users on this board who have a photo
 }
 
 const POLL_MS = 20_000;
@@ -64,7 +65,7 @@ const COLUMNS = [
 @Component({
   selector: 'app-repair-board',
   standalone: true,
-  imports: [RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, RepairActionsComponent],
+  imports: [RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, RepairActionsComponent, UserAvatarComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -121,7 +122,7 @@ const COLUMNS = [
                     @if (team(c).length || c.allowedActions.includes('assign')) {
                       <div class="mt-2 flex items-center gap-1">
                         @for (u of team(c); track u.id) {
-                          <span class="flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold" [class]="c.workingIds.includes(u.id) ? 'bg-success-tint text-success-ink' : 'bg-primary-tint text-primary'" [attr.title]="u.name">{{ ini(u.name) }}</span>
+                          <app-user-avatar [userId]="u.id" [name]="u.name" [hasPhoto]="hasPhoto(u.id)" class="h-7 w-7 text-[11px]" [class]="c.workingIds.includes(u.id) ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-primary-tint text-primary'" />
                         }
                         @if (c.allowedActions.includes('assign') && c.status !== 'DONE') {
                           <button type="button" class="btn-ghost ml-auto h-8 px-3 text-xs" (click)="assign(c)">{{ c.status === 'OPEN' ? 'มอบหมายช่าง' : 'โอนงาน' }}</button>
@@ -142,7 +143,7 @@ const COLUMNS = [
             @for (t of b.technicians; track t.user.id) {
               <div class="flex items-center gap-2 rounded-2xl border-2 border-transparent p-2" [attr.aria-label]="t.user.name"
                 cdkDropList [cdkDropListData]="t" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropOnTech($event, t)">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold" [class]="t.working ? 'bg-success-tint text-success-ink' : 'bg-soft text-muted'">{{ ini(t.user.name) }}</span>
+                <app-user-avatar [userId]="t.user.id" [name]="t.user.name" [hasPhoto]="hasPhoto(t.user.id)" class="h-9 w-9 text-xs" [class]="t.working ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-soft text-muted'" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-semibold">{{ t.user.name }}</span>
                   <span class="block truncate text-xs text-muted">{{ loadLabel(t) }}</span>
@@ -184,7 +185,7 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
 
   meta = (c: Card) => boardCardMeta(c, this.now);
   timer = (iso: string) => formatDuration(this.now - Date.parse(iso));
-  ini = initials;
+  hasPhoto = (id: number) => !!this.b?.photoIds?.includes(id);
   noDrop = () => false; // columns only give cards away; they never receive
   overdue = (c: Card) => !!this.b && c.status === 'OPEN' && this.now - Date.parse(c.reportedAt) > this.b.escalateMin * 60000;
   team = (c: Card) => [c.primaryTech, ...c.helpers].filter((u): u is Ref => !!u);
