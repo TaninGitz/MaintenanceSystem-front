@@ -15,6 +15,7 @@ import { RepairActionsComponent } from './repair-actions.component';
 import { RepairTeamCardComponent } from './repair-team-card.component';
 import { RepairWorkLogsComponent } from './repair-work-logs.component';
 import { partLineText, partsSummary } from '../shared/repair-parts';
+import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
 
 const TEAM = new Set<string>(TEAM_ACTIONS);
 
@@ -24,7 +25,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
 @Component({
   selector: 'app-repair-detail',
   standalone: true,
-  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent, RepairWorkLogsComponent, ModalComponent],
+  imports: [RouterLink, RepairActionsComponent, RepairTeamCardComponent, RepairWorkLogsComponent, ModalComponent, UserAvatarComponent],
   template: `
     @if (r; as r) {
       <div class="flex flex-col gap-4">
@@ -84,9 +85,9 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
                 <div><dt class="text-muted">ผลกระทบ</dt><dd [class.font-semibold]="r.impact === 'LINE_STOP'" [class.text-danger]="r.impact === 'LINE_STOP'">{{ impact(r.impact) }}</dd></div>
                 <div><dt class="text-muted">อาการ</dt><dd>{{ r.symptomCode?.name || r.symptomOther }}@if (!r.symptomCode) {<span class="text-muted"> (อื่นๆ)</span>}</dd></div>
                 <div><dt class="text-muted">เวลาเครื่องหยุด</dt><dd>{{ when(r.stoppedAt) }}</dd></div>
-                <div><dt class="text-muted">แจ้งเมื่อ / ผู้แจ้ง</dt><dd>{{ when(r.reportedAt) }} · {{ r.reportedBy.name }}</dd></div>
+                <div><dt class="text-muted">แจ้งเมื่อ / ผู้แจ้ง</dt><dd class="flex flex-wrap items-center gap-x-1.5">{{ when(r.reportedAt) }} · <app-user-avatar [userId]="r.reportedBy.id" [name]="r.reportedBy.name" [hasPhoto]="hasPhoto(r.reportedBy.id)" class="h-6 w-6 bg-primary-tint text-[10px] text-primary" />{{ r.reportedBy.name }}</dd></div>
                 <div><dt class="text-muted">จุดที่เสียที่แจ้ง</dt><dd>{{ r.reportedComponent?.name || '—' }}</dd></div>
-                <div><dt class="text-muted">ช่างหลัก</dt><dd>{{ r.primaryTech?.name || '—' }}</dd></div>
+                <div><dt class="text-muted">ช่างหลัก</dt><dd class="flex items-center gap-1.5">@if (r.primaryTech; as t) {<app-user-avatar [userId]="t.id" [name]="t.name" [hasPhoto]="hasPhoto(t.id)" class="h-6 w-6 bg-primary-tint text-[10px] text-primary" />{{ t.name }}} @else {—}</dd></div>
                 @if (r.detail) {
                   <div class="sm:col-span-2"><dt class="text-muted">รายละเอียด</dt><dd class="whitespace-pre-line">{{ r.detail }}</dd></div>
                 }
@@ -259,6 +260,7 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   partsSummary = partsSummary;
   partText = partLineText;
   r: RepairDetail | null = null;
+  hasPhoto = (id: number) => !!this.r?.photoIds?.includes(id);
   notFound = false;
   photoUrls: { id: number; stage: string; url: string }[] = [];
   viewer: number | null = null; // index in photoUrls shown in the viewer modal

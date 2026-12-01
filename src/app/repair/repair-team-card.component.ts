@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ACTION_LABELS, TEAM_ACTIONS, TeamMember, memberRole, minutesLabel } from '../shared/repair';
 import { RepairDetail } from './repair-types';
+import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
 
 const TEAM = new Set<string>(TEAM_ACTIONS);
 
@@ -10,7 +11,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
 @Component({
   selector: 'app-repair-team-card',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, UserAvatarComponent],
   template: `
     <section class="card animate-fade-up p-5" aria-label="ช่างในงาน">
       <div class="mb-3 flex items-baseline justify-between gap-2">
@@ -19,7 +20,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
       </div>
       @for (m of r.team; track m.user.id) {
         <div class="flex items-center gap-2 border-t border-line py-2 text-sm" [class.opacity-60]="!m.active">
-          <span class="h-2.5 w-2.5 shrink-0 rounded-full" [class]="m.working ? 'bg-success-dot' : 'bg-line'" [attr.title]="m.working ? 'กำลังทำ' : null"></span>
+          <app-user-avatar [userId]="m.user.id" [name]="m.user.name" [hasPhoto]="hasPhoto(m.user.id)" class="h-8 w-8 text-[11px]" [class]="m.working ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-primary-tint text-primary'" />
           <span class="min-w-0 flex-1 truncate">{{ m.user.name }}@if (m.working) {<span class="text-success-ink"> · กำลังทำ</span>}</span>
           <span class="badge" [class]="role(m).cls">{{ role(m).label }}</span>
           <span class="w-20 text-right text-muted">{{ minutes(m.manMin) }}</span>
@@ -48,6 +49,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
 })
 export class RepairTeamCardComponent {
   @Input({ required: true }) r!: RepairDetail;
+  hasPhoto = (id: number) => !!this.r.photoIds?.includes(id);
   @Input() linkBase = '/app/repairs'; // where "ตอนนี้คุณกำลังทำ …" links to
   @Input() hide: string[] = []; // team actions the page shows elsewhere (job page: start/stop)
   @Output() act = new EventEmitter<string>();

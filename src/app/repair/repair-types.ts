@@ -20,6 +20,7 @@ export type Tech = { id: number; name: string; employeeCode: string };
 
 export interface RepairDetail {
   id: number;
+  photoIds?: number[]; // B19 — users on this request who have a photo (reporter / primary / team)
   code: string;
   status: string;
   impact: string;
