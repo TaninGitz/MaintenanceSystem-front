@@ -5,6 +5,9 @@
 //   node guide-capture/capture.mjs --publish          copy out/ → public/guide/ + write guide-data.ts
 //
 // Needs: API :3000 + `npm start` :4200 running, demo data (seed:demo + seed:mock), local Chrome.
+// Round 2+ (line / board / work log): run the API on the guide copy DB Press_MS_guide —
+// `node -r ./prisma/guide-env.js server.js` in maintenance-system-api — then `scenario.mjs --apply`
+// (the dev DB has real people on the board — ARCHITECTURE §7).
 // Env: CHROME_PATH, GUIDE_BASE (default http://localhost:4200/MMpress/), DEMO_PASSWORD (default demo1234).
 // Never submits anything — repairs can't be deleted (§4 ขั้น A). Own browser context: your tabs are untouched.
 // Images go to out/ first: writing into public/ while `ng serve` watches it reloads every page (§8).
@@ -23,7 +26,13 @@ const DATA_FILE = path.join(ROOT, 'src', 'app', 'guide', 'guide-data.ts');
 const BASE = process.env.GUIDE_BASE ?? 'http://localhost:4200/MMpress/';
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const PASSWORD = process.env.DEMO_PASSWORD ?? 'demo1234';
-const PHONE = { width: 390, height: 844 };
+// step.device — the screen the page is really used on (howto §1). Default phone (round 1).
+const DEVICES = {
+  phone: { width: 390, height: 844 },
+  tablet: { width: 820, height: 1180 }, // หน้าไลน์
+  desktop: { width: 1280, height: 900 },
+  wide: { width: 1600, height: 900 }, // บอร์ด (PC / จอใหญ่): 4 คอลัมน์ + แผงช่าง ไม่บีบรหัสเครื่อง
+};
 const PAD = 12; // px around the shot
 const MARK_PAD = 6; // px around each box
 
@@ -45,10 +54,12 @@ async function capture(only) {
       if (only.length && !only.includes(topic.id)) continue;
       for (const step of topic.steps) {
         try {
-          const page = await pageFor(browser, sessions, step.as, problems);
+          const device = step.device ?? 'phone';
+          const page = await pageFor(browser, sessions, step.as, device, problems);
           await step.go(page);
-          await settle(page);
-          const frame = await union(page, step.shoot(page));
+          await settle(page, step.dialog);
+          // phone: full page width · tablet/desktop: just <main> (no sidebar) · 'tight': the shot elements only (dialogs)
+          const frame = await union(page, step.shoot(page), step.frame ?? (device === 'phone' ? 'page' : 'main'));
           const boxes = [];
           for (const [i, [loc]] of step.marks.entries()) {
             const r = await rectOf(loc(page));
@@ -89,11 +100,11 @@ async function capture(only) {
   console.log(`\nเปิดดูทุกภาพ: ${path.join(OUT, 'check.html')} — ต้องไม่มีชื่อ/รูปคนจริง แล้วค่อย --publish`);
 }
 
-async function pageFor(browser, sessions, account, problems) {
-  const key = account ?? '(signed-out)';
+async function pageFor(browser, sessions, account, device, problems) {
+  const key = `${account ?? '(signed-out)'}@${device}`;
   if (sessions.has(key)) return sessions.get(key);
   const ctx = await browser.newContext({
-    viewport: PHONE,
+    viewport: DEVICES[device] ?? fail(`ไม่รู้จัก device ${device}`),
     deviceScaleFactor: 2,
     baseURL: BASE,
     locale: 'th-TH',
@@ -117,16 +128,18 @@ async function pageFor(browser, sessions, account, problems) {
 }
 
 // Don't wait for networkidle — the bell / boards poll forever (§4 ขั้น B).
-async function settle(page) {
+// dialog = the step shoots a sweetalert2 popup it just opened — don't wait for it to go away.
+async function settle(page, dialog) {
   await page.waitForLoadState('domcontentloaded');
   // transitions only — animation:none breaks sweetalert2 (it waits for animationend, §8)
   await page.addStyleTag({
     content: '*,*::before,*::after{transition:none!important;scroll-behavior:auto!important}',
   });
-  await page
-    .locator('.swal2-container')
-    .waitFor({ state: 'detached', timeout: 10_000 })
-    .catch(() => {});
+  if (!dialog)
+    await page
+      .locator('.swal2-container')
+      .waitFor({ state: 'detached', timeout: 10_000 })
+      .catch(() => {});
   await page.waitForTimeout(900); // fade-up entrance animations
 }
 
@@ -145,19 +158,34 @@ async function rectOf(locator) {
   });
 }
 
-// The shot spans the full page width, from the top of the first locator to the bottom of the last.
-async function union(page, locators) {
+// The shot runs from the top of the first locator to the bottom of the last. Width by mode:
+// 'page' = full page width · 'main' = the <main> column (desktop sidebar left out) · 'tight' = the locators.
+async function union(page, locators, mode) {
   const rects = (await Promise.all(locators.map(rectOf))).filter(Boolean);
   if (!rects.length) throw new Error('shoot: ไม่เจอ element ที่จะถ่าย');
   const top = Math.max(0, Math.min(...rects.map((r) => r.y)) - PAD);
   const bottom = Math.max(...rects.map((r) => r.y + r.height)) + PAD;
   const pageWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  let left = 0;
+  let right = pageWidth;
+  if (mode === 'main') {
+    const m = await rectOf(page.locator('main').first());
+    if (!m) throw new Error('shoot: ไม่เจอ <main>');
+    [left, right] = [m.x, m.x + m.width];
+  } else if (mode === 'tight') {
+    left = Math.max(0, Math.min(...rects.map((r) => r.x)) - PAD);
+    right = Math.min(pageWidth, Math.max(...rects.map((r) => r.x + r.width)) + PAD);
+  } else if (mode !== 'page') throw new Error(`frame ไม่รู้จัก: ${mode}`);
   return {
-    x: 0,
+    x: Math.floor(left),
     y: Math.floor(top),
-    width: pageWidth,
+    width: Math.ceil(right - left),
     height: Math.ceil(bottom - top),
   };
+}
+
+function fail(msg) {
+  throw new Error(msg);
 }
 
 function toPercent(r, f) {

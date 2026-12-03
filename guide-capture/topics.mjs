@@ -6,7 +6,10 @@
 //   image   file name in public/guide/ (without .jpg)
 //   as      demo account to sign in with (null = signed out)
 //   go      async (page) => navigate / prepare. NEVER submit anything: repairs can't be deleted.
-//   shoot   page => [locators] — the image covers their union (full page width)
+//   device  'phone' (default) | 'tablet' | 'desktop' | 'wide' — viewport (capture.mjs DEVICES)
+//   frame   image width: phone = full page · tablet/desktop = <main> · 'tight' = shot elements only (dialogs)
+//   dialog  true = the step opens a sweetalert2 popup to shoot (capture doesn't wait for it to close)
+//   shoot   page => [locators] — the image covers their union (top to bottom)
 //   marks   [[page => locator, 'คำอธิบาย'], ...] — box n = index + 1
 
 const byText = (page, sel, text) => page.locator(sel, { hasText: text }).first();
@@ -17,6 +20,36 @@ const formRow = (page, heading) => page.locator('main form > *', { hasText: head
 // the routed page's own elements — <main> itself stretches to the bottom of the screen
 const pageContent = (page) => page.locator('main > :not(router-outlet) > *');
 const repairRow = (page) => repairLink(page).locator('xpath=ancestor::tr[1]');
+// app-modal's white panel (shared/modal) — the one whose title matches
+const modalPanel = (page, title) => page.locator('.fixed.inset-0.z-50 > div', { has: page.locator('h3', { hasText: title }) }).first();
+// a board card (repair-board) by machine code — codes come from scenario.mjs, never shown in the text
+const boardCard = (page, machine) => page.locator('main article', { hasText: machine }).first();
+const lineSection = (page, label) => page.locator(`main section[aria-label="${label}"]`).first();
+async function openLine(page, code) {
+  await page.goto('app/line');
+  const pick = page.locator('main select[aria-label="เลือกไลน์"]');
+  await pick.waitFor();
+  const label = await pick
+    .locator('option', { hasText: new RegExp('^\\s*' + code + ' ') })
+    .first()
+    .textContent();
+  await pick.selectOption({ label: label.trim() });
+  await lineSection(page, 'สถานะเครื่อง').waitFor();
+}
+async function openBoard(page) {
+  await page.goto('app/board');
+  await lineSection(page, 'ภาระงานของช่าง').waitFor();
+}
+// repair detail of the scenario's in-progress job (M-PRESS-02), work-log card unfolded
+async function openWorkLogs(page) {
+  await openBoard(page);
+  await boardCard(page, 'M-PRESS-02').locator('a').first().click();
+  await page.waitForURL(/\/app\/repairs\/\d+/, { waitUntil: 'commit' });
+  const card = lineSection(page, 'บันทึกเวลาทำงาน');
+  await card.waitFor();
+  if (!(await card.locator('details[open]').count())) await card.locator('summary').click();
+}
+
 const section = (page, heading) =>
   page
     .locator('main section, main .card', {
@@ -274,7 +307,11 @@ export const TOPICS = [
             'จุดที่เสียจริง (บังคับ) — เลือกจากโครงสร้างของเครื่อง',
           ],
           [
-            (page) => page.locator('main section[aria-label="บันทึกการซ่อม"] label').filter({ hasText: /^\s*(สาเหตุ|การแก้ไข)/ }).locator('..'),
+            (page) =>
+              page
+                .locator('main section[aria-label="บันทึกการซ่อม"] label')
+                .filter({ hasText: /^\s*(สาเหตุ|การแก้ไข)/ })
+                .locator('..'),
             'สาเหตุและการแก้ไข (บังคับ) — ใช้ทำรายงานสาเหตุซ้ำ',
           ],
           [(page) => byText(page, 'main section[aria-label="บันทึกการซ่อม"] button', 'เพิ่มอะไหล่'), 'อะไหล่ที่ใช้ (ถ้ามี)'],
@@ -289,6 +326,173 @@ export const TOPICS = [
             (page) => byText(page, 'main section[aria-label="บันทึกการซ่อม"] button', 'ซ่อมเสร็จ').locator('..'),
             'ยังซ่อมต่อไม่ได้เพราะขาดของ กด "รออะไหล่" · ซ่อมเสร็จแล้ว กด "ซ่อมเสร็จ"',
           ],
+        ],
+      },
+    ],
+  },
+
+  // ---------------------------------------------------------------- round 2 (guide copy DB + scenario.mjs)
+  {
+    id: 'line',
+    title: 'หน้าไลน์',
+    permission: 'repair.view.dept',
+    routes: ['/app/line'],
+    steps: [
+      {
+        image: 'line-1',
+        alt: 'หน้าไลน์บนแท็บเล็ต',
+        as: 'lead01',
+        device: 'tablet',
+        go: (page) => openLine(page, 'B2'),
+        shoot: (page) => [pageContent(page)],
+        marks: [
+          [(page) => page.locator('main select[aria-label="เลือกไลน์"]'), 'แผนกมีหลายไลน์ เลือกไลน์ที่แท็บเล็ตนี้ตั้งอยู่ — เครื่องจะจำไว้'],
+          [(page) => byText(page, 'main a', 'แจ้งซ่อม'), 'แจ้งซ่อมเครื่องในไลน์นี้'],
+          [(page) => lineSection(page, 'รอยืนยันรับเครื่อง'), 'งานที่ช่างซ่อมเสร็จแล้ว รอหัวหน้าไลน์ตรวจรับเครื่อง'],
+          [(page) => lineSection(page, 'สถานะเครื่อง'), 'สถานะเครื่องทุกเครื่องในไลน์ สีแดง = เครื่องหยุด · แตะเครื่องเพื่อเปิดใบที่ค้างหรือแจ้งซ่อม'],
+          [(page) => lineSection(page, 'งานซ่อมของไลน์วันนี้'), 'ใบแจ้งซ่อมของไลน์วันนี้ พร้อมสถานะล่าสุด แตะเพื่อดูรายละเอียด'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'line-confirm',
+    title: 'ยืนยันรับเครื่อง / ตีกลับ',
+    permission: 'repair.confirm', // a button, not a page — listed in guide-select ACTION_PERMISSIONS
+    note: 'ผู้ยืนยันได้คือหัวหน้าแผนกเจ้าของไลน์ หรือหัวหน้าแผนกที่แจ้ง · ถ้าไม่มีใครยืนยันภายในเวลาที่กำหนด ระบบปิดงานให้อัตโนมัติ',
+    steps: [
+      {
+        image: 'line-confirm-1',
+        alt: 'การ์ดงานที่รอยืนยันรับเครื่อง',
+        as: 'lead01',
+        device: 'tablet',
+        go: (page) => openLine(page, 'B2'),
+        shoot: (page) => [lineSection(page, 'รอยืนยันรับเครื่อง')],
+        marks: [
+          [(page) => lineSection(page, 'รอยืนยันรับเครื่อง').locator('p', { hasText: 'ช่างกดซ่อมเสร็จ' }).first(), 'เวลาที่ช่างกดซ่อมเสร็จ และสิ่งที่ช่างแก้ไข'],
+          [(page) => byText(page, 'main section[aria-label="รอยืนยันรับเครื่อง"] button', 'ตีกลับ'), 'ลองเครื่องแล้วยังไม่หาย กด "ตีกลับ" — งานกลับไปหาช่างอีกรอบ'],
+          [(page) => byText(page, 'main section[aria-label="รอยืนยันรับเครื่อง"] button', 'ยืนยัน ปิดงาน'), 'เครื่องใช้งานได้ปกติ กด "ยืนยัน ปิดงาน"'],
+        ],
+      },
+      {
+        image: 'line-confirm-2',
+        alt: 'ป๊อปอัปตีกลับ ให้ระบุเหตุผล',
+        as: 'lead01',
+        device: 'tablet',
+        dialog: true,
+        go: async (page) => {
+          await openLine(page, 'B2');
+          await byText(page, 'main section[aria-label="รอยืนยันรับเครื่อง"] button', 'ตีกลับ').click();
+          await page.locator('.swal2-popup .swal2-textarea').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [page.locator('.swal2-popup')],
+        marks: [
+          [(page) => page.locator('.swal2-popup .swal2-textarea'), 'พิมพ์เหตุผลที่ตีกลับ (บังคับ) ให้ช่างรู้ว่ายังเสียตรงไหน'],
+          [(page) => page.locator('.swal2-popup .swal2-actions'), 'กด "ส่งตีกลับ" · เปลี่ยนใจกด "ยกเลิก"'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'board',
+    title: 'บอร์ดงานซ่อม / มอบหมายงาน',
+    permission: 'repair.assign',
+    routes: ['/app/board'],
+    steps: [
+      {
+        image: 'board-1',
+        alt: 'บอร์ดงานซ่อม ภาพรวม',
+        as: 'leader01',
+        device: 'wide',
+        go: openBoard,
+        shoot: (page) => [pageContent(page)],
+        marks: [
+          [(page) => page.locator('main [aria-label="สรุป"]'), 'สรุปตอนนี้: เครื่องหยุด, รอรับเรื่อง (แดง = ค้างนานเกินกำหนด), กำลังดำเนินการ, รอยืนยัน'],
+          [
+            (page) => page.locator('main section[aria-label="รอรับเรื่อง"], main section[aria-label="รอยืนยัน"]'),
+            'งานแยก 4 คอลัมน์ตามสถานะ เรียงตามคิว · การ์ดขอบแดง = เครื่องหยุด',
+          ],
+          [(page) => byText(page, 'main article button', 'มอบหมายช่าง'), 'กด "มอบหมายช่าง" เพื่อเลือกช่างหลักให้งานที่ยังไม่มีคนรับ'],
+          [(page) => lineSection(page, 'ภาระงานของช่าง'), 'ภาระงานของช่างแต่ละคน · ลากการ์ดมาวางที่ชื่อช่างเพื่อมอบหมายหรือโอนงานได้เลย'],
+        ],
+      },
+      {
+        image: 'board-2',
+        alt: 'หน้าต่างมอบหมายช่างหลัก',
+        as: 'leader01',
+        device: 'wide',
+        go: async (page) => {
+          await openBoard(page);
+          await boardCard(page, 'M-PRESS-01').locator('button', { hasText: 'มอบหมายช่าง' }).click();
+          await modalPanel(page, 'มอบหมายช่างหลัก').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'มอบหมายช่างหลัก')],
+        marks: [
+          [(page) => modalPanel(page, 'มอบหมายช่างหลัก').locator('select'), 'เลือกช่างหลักจากรายชื่อช่าง — ดูว่าใครว่างได้จากแผงภาระงานของช่างบนบอร์ด'],
+          [(page) => modalPanel(page, 'มอบหมายช่างหลัก').locator('button[type=submit]'), 'กด "บันทึก" ช่างจะได้รับแจ้งเตือนทันที'],
+        ],
+      },
+      {
+        image: 'board-3',
+        alt: 'หน้าต่างโอนงานให้ช่างคนอื่น',
+        as: 'leader01',
+        device: 'wide',
+        go: async (page) => {
+          await openBoard(page);
+          await boardCard(page, 'M-PRESS-02').locator('button', { hasText: 'โอนงาน' }).click();
+          await modalPanel(page, 'โอนงาน').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'โอนงาน')],
+        marks: [
+          [(page) => modalPanel(page, 'โอนงาน').locator('select'), 'เลือกช่างหลักคนใหม่'],
+          [
+            (page) => modalPanel(page, 'โอนงาน').locator('label', { has: page.locator('input[type=checkbox]') }),
+            'ติ๊ก = คนเดิมอยู่ช่วยต่อ · ไม่ติ๊ก = โอนงาน คนเดิมออกจากงานและหยุดจับเวลา',
+          ],
+          [(page) => modalPanel(page, 'โอนงาน').locator('button[type=submit]'), 'กด "บันทึก"'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'worklog-edit',
+    title: 'แก้เวลาทำงานที่ลืมกดหยุด',
+    permission: 'repair.assign',
+    note: 'แก้ได้เฉพาะให้เวลาสิ้นสุดเร็วขึ้น และต้องใส่เหตุผลทุกครั้ง — ระบบเก็บประวัติการแก้ไว้',
+    steps: [
+      {
+        image: 'worklog-edit-1',
+        alt: 'การ์ดบันทึกเวลาทำงานในรายละเอียดใบ',
+        as: 'leader01',
+        device: 'desktop',
+        go: openWorkLogs,
+        frame: 'tight', // the card sits in the right column — leave the left one out
+        shoot: (page) => [lineSection(page, 'บันทึกเวลาทำงาน')],
+        marks: [
+          [(page) => lineSection(page, 'บันทึกเวลาทำงาน').locator('summary'), 'เปิดใบแจ้งซ่อม แล้วกดหัวข้อ "บันทึกเวลาทำงาน" เพื่อดูทุกช่วงเวลาของช่าง'],
+          [(page) => lineSection(page, 'บันทึกเวลาทำงาน').locator('summary ~ div').first().locator('.min-w-0'), 'ชื่อช่าง เวลาเริ่ม → เวลาหยุด และจำนวนนาทีของแต่ละช่วง'],
+          [(page) => lineSection(page, 'บันทึกเวลาทำงาน').locator('button', { hasText: 'แก้เวลา' }).first(), 'ช่วงที่ช่างลืมกดหยุด กด "แก้เวลา"'],
+        ],
+      },
+      {
+        image: 'worklog-edit-2',
+        alt: 'หน้าต่างแก้เวลาสิ้นสุด',
+        as: 'leader01',
+        device: 'desktop',
+        go: async (page) => {
+          await openWorkLogs(page);
+          await lineSection(page, 'บันทึกเวลาทำงาน').locator('button', { hasText: 'แก้เวลา' }).first().click();
+          await modalPanel(page, 'แก้เวลาสิ้นสุด').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'แก้เวลาสิ้นสุด')],
+        marks: [
+          [(page) => modalPanel(page, 'แก้เวลาสิ้นสุด').locator('form > div').first(), 'ใส่วันที่และเวลาที่ช่างหยุดงานจริง (24 ชม.)'],
+          [(page) => modalPanel(page, 'แก้เวลาสิ้นสุด').locator('label', { hasText: 'เหตุผล' }), 'ระบุเหตุผล (บังคับ)'],
+          [(page) => modalPanel(page, 'แก้เวลาสิ้นสุด').locator('button[type=submit]'), 'กด "บันทึก" — Man-hour คิดตามเวลาที่แก้ และเก็บประวัติว่าใครแก้'],
         ],
       },
     ],

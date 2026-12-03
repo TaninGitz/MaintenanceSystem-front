@@ -37,7 +37,14 @@ export function guideForUrl(guides: Guide[], url: string): string | null {
   return best?.id ?? null;
 }
 
-/** Every permission code the menu uses — what validateGuides accepts for Guide.permission. */
+/**
+ * Permissions of a button rather than a page (not in the menu) that a guide topic may be gated on —
+ * e.g. only REQUESTER_LEAD may confirm / rework, while every requester can open the line page.
+ * Each must exist in the API's utils/rbacMatrix.js.
+ */
+export const ACTION_PERMISSIONS = ['repair.confirm'];
+
+/** Every permission code the menu uses — with ACTION_PERMISSIONS, what validateGuides accepts for Guide.permission. */
 export function navPermissions(groups: NavGroup[]): string[] {
   const all = groups.flatMap((g) => g.links).flatMap((l) => (l.permission ? ([] as string[]).concat(l.permission) : []));
   return [...new Set(all)];

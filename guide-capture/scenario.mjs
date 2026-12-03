@@ -1,0 +1,141 @@
+// B20 round 2 — put today's repairs in every status on the demo lines A1 / B2, so the line page,
+// the confirm / rework card, the board columns and the work-log card have something to show.
+// Drives the real API with demo accounts (same rules as the app — nothing is written directly).
+//
+//   node guide-capture/scenario.mjs            dry run: what it would do, writes nothing
+//   node guide-capture/scenario.mjs --apply    do it
+//
+// ⚠ ONLY against the guide copy DB (Press_MS_guide) — repairs can't be deleted. Guard: it stops if
+// any technician isn't a demo account (the dev DB has real people → it refuses to run there).
+// Idempotent per machine: a machine that already has an open repair is skipped.
+// Env: GUIDE_API (default http://localhost:3000), DEMO_PASSWORD (default demo1234).
+const API = process.env.GUIDE_API ?? 'http://localhost:3000';
+const PASSWORD = process.env.DEMO_PASSWORD ?? 'demo1234';
+const APPLY = process.argv.includes('--apply');
+const DEMO_CODE = /^(req|lead|tech|leader|sup)\d{2}$/;
+const ACTIVE = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'DONE', 'REWORK'];
+
+// machine → story (codes from prisma/seed-demo.js)
+// seed:mock already leaves M-PRESS-03 in progress and M-WELD-01 done → those two are skipped, and the
+// line page / confirm topics use line B2 (two awaiting confirm + a stopped machine).
+const STORIES = [
+  { machine: 'M-PRESS-01', impact: 'LINE_STOP', stoppedMin: 25, symptom: 'S-01', by: 'req01', steps: [] },
+  { machine: 'M-WELD-03', impact: 'LINE_STOP', stoppedMin: 40, symptom: 'S-01', by: 'lead01', steps: [] },
+  {
+    machine: 'M-PRESS-02',
+    impact: 'ABNORMAL',
+    symptom: 'S-02',
+    by: 'req01',
+    steps: [
+      { as: 'leader01', action: 'assign', tech: 'tech01' },
+      { as: 'tech01', action: 'start' },
+    ],
+  },
+  {
+    machine: 'M-PRESS-03',
+    impact: 'QUALITY',
+    symptom: 'S-03',
+    by: 'lead01',
+    steps: [
+      { as: 'tech03', action: 'claim' },
+      { as: 'tech03', action: 'start' },
+      { as: 'tech03', action: 'done', cause: 'C-02', fix: 'A-03' },
+    ],
+  },
+  {
+    machine: 'M-WELD-01',
+    impact: 'ABNORMAL',
+    symptom: 'S-04',
+    by: 'req01',
+    steps: [
+      { as: 'tech04', action: 'claim' },
+      { as: 'tech04', action: 'start' },
+      { as: 'tech04', action: 'hold', reason: 'รอซีลกระบอกจากผู้ขาย' },
+    ],
+  },
+  {
+    machine: 'M-WELD-02',
+    impact: 'LINE_STOP',
+    stoppedMin: 70,
+    symptom: 'S-01',
+    by: 'lead01',
+    steps: [
+      { as: 'tech05', action: 'claim' },
+      { as: 'tech05', action: 'start' },
+      { as: 'tech05', action: 'done', cause: 'C-01', fix: 'A-01' },
+    ],
+  },
+];
+
+const tokens = new Map();
+async function call(as, method, url, body) {
+  if (!tokens.has(as)) {
+    const r = await fetch(API + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ employeeCode: as, password: PASSWORD }),
+    });
+    const j = await r.json();
+    if (!r.ok || !j.accessToken) throw new Error(`login ${as}: ${r.status} ${j.message ?? ''}`);
+    tokens.set(as, j.accessToken);
+  }
+  const r = await fetch(API + url, {
+    method,
+    headers: { authorization: 'Bearer ' + tokens.get(as), ...(body && { 'content-type': 'application/json' }) },
+    body: body && JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`${as} ${method} ${url}: ${r.status} ${j.message ?? ''}`);
+  return j;
+}
+const get = (as, url) => call(as, 'GET', url);
+const post = (as, url, body) => call(as, 'POST', url, body);
+
+// 1. guard — never write into a DB with real people in it
+const techs = (await get('leader01', '/api/repair/technicians')).results;
+const strangers = techs.filter((t) => !DEMO_CODE.test(t.employeeCode));
+if (strangers.length) {
+  console.error(`✗ หยุด: มีช่างที่ไม่ใช่บัญชี demo ${strangers.length} คน — นี่ไม่ใช่ DB สำเนาสำหรับถ่ายไกด์ (ดู PROGRESS / ARCHITECTURE §7)`);
+  process.exit(1);
+}
+const techId = Object.fromEntries(techs.map((t) => [t.employeeCode, t.id]));
+
+// 2. lookups
+const machines = (await get('leader01', '/api/machine/list')).results;
+const codes = (await get('leader01', '/api/failure-code/list')).results;
+const codeId = (code) => codes.find((c) => c.code === code)?.id ?? fail(`ไม่พบ failure code ${code}`);
+const open = (await get('leader01', '/api/repair/list?status=' + ACTIVE.join(','))).results ?? []; // ≤50 — plenty for 5 machines
+
+function fail(msg) {
+  throw new Error(msg);
+}
+
+console.log(APPLY ? '— apply —' : '— dry run (ใส่ --apply เพื่อเขียนจริง) —');
+for (const s of STORIES) {
+  const m = machines.find((x) => x.code === s.machine);
+  if (!m) {
+    console.log(`✗ ${s.machine}: ไม่พบเครื่อง (รัน seed:demo ก่อน)`);
+    continue;
+  }
+  if (open.some((r) => r.machine?.code === s.machine)) {
+    console.log(`· ${s.machine}: มีใบค้างอยู่แล้ว ข้าม`);
+    continue;
+  }
+  console.log(`+ ${s.machine} ${s.impact} → ${s.steps.map((x) => x.action).join(' → ') || 'OPEN'}`);
+  if (!APPLY) continue;
+
+  const comps = (await get('leader01', `/api/component/list?machineId=${m.id}`)).results.filter((c) => c.status === 'use');
+  const body = { machineId: m.id, impact: s.impact, symptomCodeId: codeId(s.symptom), detail: 'ข้อมูลตัวอย่างสำหรับไกด์' };
+  body.stoppedAt = new Date(Date.now() - (s.stoppedMin ?? 10) * 60_000).toISOString(); // required for every impact
+  const created = await post(s.by, '/api/repair/create', body);
+  const id = created.result.id;
+
+  for (const st of s.steps) {
+    const b = { action: st.action };
+    if (st.tech) b.techId = techId[st.tech] ?? fail(`ไม่พบ ${st.tech}`);
+    if (st.reason) b.reason = st.reason;
+    if (st.action === 'done') Object.assign(b, { actualComponentId: comps[0]?.id, causeCodeId: codeId(st.cause), actionCodeId: codeId(st.fix) });
+    await post(st.as, `/api/repair/${id}/action`, b);
+  }
+  console.log(`  ✓ ใบ id ${id}`);
+}
