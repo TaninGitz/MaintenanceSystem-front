@@ -121,7 +121,7 @@
   @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-5 font-semibold text-ink shadow-float transition hover:text-primary active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-danger {
-  @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full border-[1.5px] border-danger-line bg-white px-5 font-bold text-danger transition hover:bg-danger-soft active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-full border-[1.5px] border-danger bg-white px-5 font-bold text-danger transition hover:bg-danger-soft active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 /* Status / priority pill — colour comes from status-badge.ts. */

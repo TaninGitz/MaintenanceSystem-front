@@ -45,7 +45,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
         @if (topActions.length) {
           <div class="flex animate-fade-up flex-wrap gap-2" aria-label="การดำเนินการ">
             @for (a of topActions; track a) {
-              <button type="button" class="h-11 px-5 text-sm" [class]="mainAction(a) ? 'btn-primary' : a === 'cancel' || a === 'rework' ? 'btn-ghost text-danger' : 'btn-ghost'" (click)="acts.run(a)">
+              <button type="button" class="h-11 px-5 text-sm" [class]="mainAction(a) ? 'btn-primary' : a === 'cancel' || a === 'rework' ? 'btn-danger' : 'btn-ghost'" (click)="acts.run(a)">
                 {{ label(a) }}
               </button>
             }

@@ -81,7 +81,7 @@ const LINE_KEY = 'lineBoard.lineId'; // per-device: a line tablet stays on its l
                 <p class="text-xs text-muted">{{ team(r) }}</p>
                 @if (r.allowedActions?.includes('confirm')) {
                   <div class="mt-3 grid grid-cols-2 gap-2">
-                    <button type="button" class="btn-ghost h-12 text-danger" [disabled]="busy === r.id" (click)="rework(r)">ตีกลับ</button>
+                    <button type="button" class="btn-danger h-12" [disabled]="busy === r.id" (click)="rework(r)">ตีกลับ</button>
                     <button type="button" class="btn-primary h-12" [disabled]="busy === r.id" (click)="confirm(r)">ยืนยัน ปิดงาน</button>
                   </div>
                 } @else {

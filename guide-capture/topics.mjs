@@ -40,6 +40,16 @@ async function openLine(page, code) {
   await pick.selectOption({ label: label.trim() });
   await lineSection(page, 'สถานะเครื่อง').waitFor();
 }
+// B24 — drag a technician row (board panel) onto a card with the mouse, as a person would
+async function dragTechOnto(page, from, to) {
+  const a = await from.boundingBox();
+  const t = await to.boundingBox();
+  await page.mouse.move(a.x + 30, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 40, a.y + a.height / 2 + 10, { steps: 4 });
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 15 });
+  await page.mouse.up();
+}
 async function openBoard(page) {
   await page.goto('app/board');
   await lineSection(page, 'ภาระงานของช่าง').waitFor();
@@ -444,7 +454,7 @@ export const TOPICS = [
             'งานแยก 4 คอลัมน์ตามสถานะ เรียงตามคิว · การ์ดขอบแดง = เครื่องหยุด',
           ],
           [(page) => byText(page, 'main article button', 'มอบหมายช่าง'), 'กด "มอบหมายช่าง" เพื่อเลือกช่างหลักให้งานที่ยังไม่มีคนรับ'],
-          [(page) => lineSection(page, 'ภาระงานของช่าง'), 'ภาระงานของช่างแต่ละคน · ลากการ์ดมาวางที่ชื่อช่างเพื่อมอบหมายหรือโอนงานได้เลย'],
+          [(page) => lineSection(page, 'ภาระงานของช่าง'), 'ภาระงานของช่างแต่ละคน · ลากการ์ดมาวางที่ชื่อช่าง หรือลากชื่อช่างไปวางบนการ์ด เพื่อมอบหมาย ให้ช่วย หรือโอนงาน'],
         ],
       },
       {
@@ -483,6 +493,25 @@ export const TOPICS = [
             'ติ๊ก = คนเดิมอยู่ช่วยต่อ · ไม่ติ๊ก = โอนงาน คนเดิมออกจากงานและหยุดจับเวลา',
           ],
           [(page) => modalPanel(page, 'โอนงาน').locator('button[type=submit]'), 'กด "บันทึก"'],
+        ],
+      },
+      {
+        image: 'board-4',
+        alt: 'ป๊อปอัปหลังลากช่างไปวางบนงานที่มีช่างหลักแล้ว',
+        as: 'leader01',
+        device: 'wide',
+        dialog: true,
+        go: async (page) => {
+          await openBoard(page);
+          await dragTechOnto(page, lineSection(page, 'ภาระงานของช่าง').locator('.cdk-drag').last(), boardCard(page, 'MC-A2'));
+          await page.locator('.swal2-popup .swal2-radio').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [page.locator('.swal2-popup')],
+        marks: [
+          [(page) => page.locator('.swal2-popup .swal2-html-container'), 'ช่างหลักของงานนี้ตอนนี้'],
+          [(page) => page.locator('.swal2-popup .swal2-radio'), 'ให้ช่างที่ลากมา "เข้าไปช่วย" (ค่าเริ่มต้น) หรือเป็นช่างหลักแทน — เลือกว่าคนเดิมอยู่ช่วยต่อหรือโอนงานออก'],
+          [(page) => page.locator('.swal2-popup .swal2-actions'), 'กด "บันทึก" · เปลี่ยนใจกด "ยกเลิก"'],
         ],
       },
     ],

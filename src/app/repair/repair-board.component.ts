@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
-import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragEnd, CdkDragMove, CdkDragPreview, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { NotificationService } from '../services/notification.service';
 import config from '../../config';
@@ -13,6 +13,7 @@ import { boardCardMeta } from '../shared/repair';
 import { PartLineView, partsSummary } from '../shared/repair-parts';
 import { Ref, RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
+import { DROP_LABELS, dropBody, techDropChoices } from './board-drop';
 
 interface Card {
   id: number;
@@ -61,11 +62,13 @@ const COLUMNS = [
 
 // บอร์ดงานซ่อม (B9a, spec §10 #6) — leader / supervisor, PC or big screen. Columns by status in
 // queue order (API: utils/repairBoard), technician load, assign / transfer by button (shared
-// app-repair-actions modal) or by dragging a card onto a technician. Polls every 20 s (B10: SSE).
+// app-repair-actions modal), by dragging a card onto a technician, or (B24) a technician onto a card.
+// The technician panel stays on screen: sticky on the right (xl) / a strip at the bottom (narrower).
+// Polls every 20 s (B10: SSE).
 @Component({
   selector: 'app-repair-board',
   standalone: true,
-  imports: [RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, RepairActionsComponent, UserAvatarComponent],
+  imports: [RouterLink, CdkDropListGroup, CdkDropList, CdkDrag, CdkDragPreview, RepairActionsComponent, UserAvatarComponent],
   template: `
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -106,8 +109,8 @@ const COLUMNS = [
                 cdkDropList [cdkDropListData]="col.key" [cdkDropListSortingDisabled]="true" [cdkDropListEnterPredicate]="noDrop">
                 <h3 class="flex items-center gap-2 px-1 font-bold">{{ col.label }} <span class="badge bg-white text-muted">{{ b.columns[col.key].length }}</span></h3>
                 @for (c of b.columns[col.key]; track c.id) {
-                  <article class="card cursor-grab p-3 text-sm" [class]="c.impact === 'LINE_STOP' && c.status !== 'DONE' ? 'border-2 border-danger' : ''" [attr.aria-label]="c.code"
-                    cdkDrag [cdkDragData]="c" [cdkDragDisabled]="!c.allowedActions.includes('assign')" (cdkDragStarted)="dragging = true" (cdkDragEnded)="dragging = false">
+                  <article class="card cursor-grab p-3 text-sm transition-opacity" [class]="cardClass(c)" [attr.aria-label]="c.code" [attr.data-card-id]="c.id"
+                    cdkDrag [cdkDragData]="c" [cdkDragDisabled]="!c.allowedActions.includes('assign')" (cdkDragStarted)="cardDragStart(c)" (cdkDragMoved)="cardDragMove($event)" (cdkDragEnded)="cardDragEnd($event, c)">
                     <p class="truncate text-xs font-semibold" [class]="c.impact === 'LINE_STOP' && c.status !== 'DONE' ? 'text-danger' : overdue(c) ? 'text-danger' : 'text-muted'">{{ meta(c) }}</p>
                     <a class="mt-1 block" [routerLink]="['/app/repairs', c.id]">
                       <span class="flex items-baseline gap-2">
@@ -137,19 +140,31 @@ const COLUMNS = [
             }
           </div>
 
-          <section class="card p-4" aria-label="ภาระงานของช่าง">
+          <!-- B24: always on screen — sticky right column (xl) / strip stuck to the bottom (narrower) -->
+          <section class="card sticky bottom-2 z-20 p-3 shadow-card xl:top-4 xl:bottom-auto xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:p-4" aria-label="ภาระงานของช่าง">
             <h3 class="mb-1 font-bold">ภาระงานของช่าง</h3>
-            <p class="mb-2 text-xs text-muted">ลากการ์ดมาวางที่ชื่อช่างเพื่อมอบหมาย / โอนงาน</p>
-            @for (t of b.technicians; track t.user.id) {
-              <div class="flex items-center gap-2 rounded-2xl border-2 border-transparent p-2" [attr.aria-label]="t.user.name"
-                cdkDropList [cdkDropListData]="t" [cdkDropListSortingDisabled]="true" (cdkDropListDropped)="dropOnTech($event, t)">
-                <app-user-avatar [userId]="t.user.id" [name]="t.user.name" [hasPhoto]="hasPhoto(t.user.id)" class="h-9 w-9 text-xs" [class]="t.working ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-soft text-muted'" />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-semibold">{{ t.user.name }}</span>
-                  <span class="block truncate text-xs text-muted">{{ loadLabel(t) }}</span>
-                </span>
-              </div>
-            }
+            <p class="mb-2 hidden text-xs text-muted sm:block">ลากการ์ดมาวางที่ชื่อช่าง หรือลากช่างไปวางบนการ์ด เพื่อมอบหมาย / ให้ช่วย / โอนงาน</p>
+            <!-- a drop list that never receives (like the columns): CDK then drags a preview on <body> and leaves a faded
+                 placeholder (a standalone cdkDrag moves the row itself → the scrolling panel clipped it away). Drops in
+                 either direction are found from the DOM (elementFromPoint) — no nested drop lists. -->
+            <div class="flex gap-2 overflow-x-auto xl:flex-col xl:overflow-visible" cdkDropList [cdkDropListSortingDisabled]="true" [cdkDropListEnterPredicate]="noDrop">
+              @for (t of b.technicians; track t.user.id) {
+                <div class="w-48 shrink-0 cursor-grab xl:w-auto" cdkDrag [cdkDragData]="t" [cdkDragStartDelay]="{ touch: 250, mouse: 0 }"
+                  (cdkDragStarted)="techDragStart(t)" (cdkDragMoved)="techDragMove($event)" (cdkDragEnded)="techDragEnd($event, t)">
+                  <div class="flex items-center gap-2 rounded-2xl border-2 p-2" [class]="techRowClass(t)" [attr.aria-label]="t.user.name" [attr.data-tech-id]="t.user.id">
+                    <app-user-avatar [userId]="t.user.id" [name]="t.user.name" [hasPhoto]="hasPhoto(t.user.id)" class="h-9 w-9 text-xs" [class]="t.working ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-soft text-muted'" />
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate text-sm font-semibold">{{ t.user.name }}</span>
+                      <span class="block truncate text-xs text-muted">{{ loadLabel(t) }}</span>
+                    </span>
+                  </div>
+                  <div *cdkDragPreview class="tech-chip flex items-center gap-2 text-sm font-semibold">
+                    <app-user-avatar [userId]="t.user.id" [name]="t.user.name" [hasPhoto]="hasPhoto(t.user.id)" class="h-8 w-8 bg-primary-tint text-xs text-primary" />
+                    {{ t.user.name }}
+                  </div>
+                </div>
+              }
+            </div>
           </section>
         </div>
 
@@ -164,9 +179,15 @@ const COLUMNS = [
   styles: [
     `
       .cdk-drag-preview { box-shadow: 0 18px 36px rgba(28, 34, 51, 0.2); border-radius: 20px; }
+      /* CDK shows the preview as a popover and resets it (background: none; padding: 0; border: none) — unlayered
+         CSS that beats Tailwind v4's layered utilities (card / p-3 / border-danger). Put the looks back here. */
+      article.cdk-drag-preview { background: #fff; padding: 0.75rem; border-radius: 1.5rem; }
+      article.cdk-drag-preview.border-danger { border: 2px solid var(--color-danger); }
+      .tech-chip.cdk-drag-preview { background: #fff; padding: 0.25rem 1rem 0.25rem 0.25rem; border-radius: 9999px; }
       .cdk-drag-placeholder { opacity: 0.35; }
-      [aria-label='ภาระงานของช่าง'] .cdk-drop-list-receiving { border-color: var(--color-primary); border-style: dashed; }
-      [aria-label='ภาระงานของช่าง'] .cdk-drop-list-dragging { border-color: var(--color-primary); background: var(--color-primary-tint); }
+      /* B24 — while dragging: targets (cards for a technician, technician rows for a card) / the one under the pointer */
+      .tech-target { outline: 2px dashed var(--color-primary); outline-offset: 2px; }
+      .tech-hover { background: var(--color-primary-tint); }
     `,
   ],
 })
@@ -177,6 +198,10 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
   b: Board | null = null;
   selected: RepairDetail | null = null;
   dragging = false;
+  techDrag: TechLoad | null = null; // B24 — technician being dragged
+  hoverCardId: number | null = null;
+  cardDrag: Card | null = null; // card being dragged
+  hoverTechId: number | null = null;
   now = Date.now();
   private timers: ReturnType<typeof setInterval>[] = [];
 
@@ -187,6 +212,17 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
   timer = (iso: string) => formatDuration(this.now - Date.parse(iso));
   hasPhoto = (id: number) => !!this.b?.photoIds?.includes(id);
   noDrop = () => false; // columns only give cards away; they never receive
+  cardClass(c: Card) {
+    const stopped = c.impact === 'LINE_STOP' && c.status !== 'DONE' ? 'border-2 border-danger' : '';
+    if (!this.techDrag) return stopped;
+    if (!techDropChoices(c, this.techDrag.user.id).length) return `${stopped} opacity-40`;
+    return `${stopped} tech-target ${this.hoverCardId === c.id ? 'tech-hover' : ''}`;
+  }
+  techRowClass(t: TechLoad) {
+    if (!this.cardDrag) return 'border-transparent';
+    if (this.cardDrag.primaryTech?.id === t.user.id) return 'border-transparent opacity-40';
+    return `border-dashed border-primary ${this.hoverTechId === t.user.id ? 'bg-primary-tint' : ''}`;
+  }
   overdue = (c: Card) => !!this.b && c.status === 'OPEN' && this.now - Date.parse(c.reportedAt) > this.b.escalateMin * 60000;
   team = (c: Card) => [c.primaryTech, ...c.helpers].filter((u): u is Ref => !!u);
   loadLabel(t: TechLoad) {
@@ -234,11 +270,78 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
     this.fetch();
   }
 
-  // Drag: card → technician. OPEN = assign; otherwise a transfer that asks whether the current
-  // primary stays on as a helper (same choice as the modal, B7).
-  async dropOnTech(ev: CdkDragDrop<TechLoad>, t: TechLoad) {
-    const c = ev.item.data as Card;
+  // B24 — drag a technician onto a card. The card under the pointer is found from the DOM (cards are
+  // not drop lists — columns already are; the panel list never receives, so the row snaps back); allowedActions decide what the drop may do (board-drop.ts).
+  private techAt(p: { x: number; y: number }): TechLoad | null {
+    const id = Number(document.elementFromPoint(p.x, p.y)?.closest('[data-tech-id]')?.getAttribute('data-tech-id'));
+    return (id && this.b?.technicians.find((t) => t.user.id === id)) || null;
+  }
+  private cardAt(p: { x: number; y: number }): Card | null {
+    const el = document.elementFromPoint(p.x, p.y)?.closest('article[data-card-id]');
+    const id = Number(el?.getAttribute('data-card-id'));
+    return (this.b && id && Object.values(this.b.columns).flat().find((c) => c.id === id)) || null;
+  }
+  techDragStart(t: TechLoad) {
+    this.dragging = true;
+    this.techDrag = t;
+  }
+  techDragMove(ev: CdkDragMove<TechLoad>) {
+    const c = this.cardAt(ev.pointerPosition);
+    this.hoverCardId = c && this.techDrag && techDropChoices(c, this.techDrag.user.id).length ? c.id : null;
+  }
+  async techDragEnd(ev: CdkDragEnd<TechLoad>, t: TechLoad) {
+    const c = this.cardAt(ev.dropPoint);
+    this.techDrag = null;
+    this.hoverCardId = null;
     this.dragging = false;
+    const choices = c ? techDropChoices(c, t.user.id) : [];
+    if (!c || !choices.length) return;
+    const res = await AppSwal.fire({
+      title: choices[0] === 'assign' ? `มอบหมาย ${c.machine.code} ให้ ${t.user.name}` : `${t.user.name} → ${c.machine.code}`,
+      text: c.primaryTech ? `ช่างหลักตอนนี้: ${c.primaryTech.name}` : c.code,
+      icon: 'question',
+      ...(choices.length > 1
+        ? {
+            input: 'radio' as const,
+            inputOptions: Object.fromEntries(choices.map((k) => [k, DROP_LABELS[k]])),
+            inputValue: choices[0],
+            // sweetalert2 lays radios out in a row — one choice per line reads better
+            didOpen: (el: HTMLElement) => el.querySelector<HTMLElement>('.swal2-radio')?.style.setProperty('flex-direction', 'column'),
+          }
+        : {}),
+      showCancelButton: true,
+      confirmButtonText: 'บันทึก',
+      cancelButtonText: 'ยกเลิก',
+    });
+    if (!res.isConfirmed) return;
+    const choice = choices.length > 1 ? res.value : choices[0];
+    try {
+      await firstValueFrom(this.http.post(`${config.apiServer}/api/repair/${c.id}/action`, dropBody(choice, t.user.id)));
+      AppSwal.fire({ title: 'บันทึกแล้ว', icon: 'success', timer: 1100, showConfirmButton: false });
+    } catch (err: any) {
+      AppSwal.fire({ title: 'บันทึกไม่สำเร็จ', text: err.error?.message || 'บันทึกไม่สำเร็จ', icon: 'error' });
+    }
+    this.fetch();
+  }
+
+  // Drag: card → technician (the row under the pointer, like techAt above). OPEN = assign; otherwise a
+  // transfer that asks whether the current primary stays on as a helper (same choice as the modal, B7).
+  cardDragStart(c: Card) {
+    this.dragging = true;
+    this.cardDrag = c;
+  }
+  cardDragMove(ev: CdkDragMove<Card>) {
+    const t = this.techAt(ev.pointerPosition);
+    this.hoverTechId = t && t.user.id !== this.cardDrag?.primaryTech?.id ? t.user.id : null;
+  }
+  cardDragEnd(ev: CdkDragEnd<Card>, c: Card) {
+    const t = this.techAt(ev.dropPoint);
+    this.cardDrag = null;
+    this.hoverTechId = null;
+    this.dragging = false;
+    if (t) this.dropOnTech(c, t);
+  }
+  async dropOnTech(c: Card, t: TechLoad) {
     if (!c || c.primaryTech?.id === t.user.id) return;
     const transfer = c.status !== 'OPEN' && !!c.primaryTech;
     const res = await AppSwal.fire({
