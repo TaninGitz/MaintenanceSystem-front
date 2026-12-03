@@ -1,3 +1,4 @@
+import { copyText } from '../shared/copy-text';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -387,13 +388,10 @@ export class UserListComponent implements OnInit {
     this.temp = { who, password };
   }
 
+  // shared/copy-text: clipboard API, else the http fallback (LAN demo / http deploy had no clipboard API)
   async copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      this.copied = true;
-    } catch {
-      /* http (not localhost) has no clipboard API — the password is on screen to copy by hand */
-    }
+    this.copied = await copyText(text);
+    if (!this.copied) AppSwal.fire({ title: 'คัดลอกไม่ได้', text: 'เบราว์เซอร์นี้ไม่อนุญาตให้คัดลอก — กรุณาจดรหัสบนหน้าจอ', icon: 'warning' });
   }
 
   private error(err: { error?: { message?: string } }, fallback: string) {
