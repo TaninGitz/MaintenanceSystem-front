@@ -7,8 +7,9 @@
 //   node guide-capture/scenario.mjs            dry run: what it would do, writes nothing
 //   node guide-capture/scenario.mjs --apply    do it
 //
-// ⚠ ONLY against the guide copy DB (Press_MS_guide) — repairs can't be deleted. Guard: it stops if
-// any technician isn't a demo account (the dev DB has real people → it refuses to run there).
+// ⚠ ONLY against the guide copy DB (Press_MS_guide) — repairs can't be deleted. Guard (B23): the API must
+// answer with header X-Guide-DB: Press_MS_guide, which server.js sends only when started through
+// prisma/guide-env.js — the dev API (npm run dev) has no such header → it stops before anything, dry run too.
 // Idempotent per machine: a machine that already has an open repair is skipped.
 // Env: GUIDE_API (default http://localhost:3000), DEMO_PASSWORD (default demo1234).
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ import fs from 'node:fs';
 const API = process.env.GUIDE_API ?? 'http://localhost:3000';
 const PASSWORD = process.env.DEMO_PASSWORD ?? 'demo1234';
 const APPLY = process.argv.includes('--apply');
-const DEMO_CODE = /^(req|lead|tech|leader|sup)\d{2}$/;
+const GUIDE_DB = 'Press_MS_guide';
 const ACTIVE = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'DONE', 'REWORK'];
 
 // machine → story (codes from prisma/seed-demo.js)
@@ -95,13 +96,13 @@ async function call(as, method, url, body) {
 const get = (as, url) => call(as, 'GET', url);
 const post = (as, url, body) => call(as, 'POST', url, body);
 
-// 1. guard — never write into a DB with real people in it
-const techs = (await get('leader01', '/api/repair/technicians')).results;
-const strangers = techs.filter((t) => !DEMO_CODE.test(t.employeeCode));
-if (strangers.length) {
-  console.error(`✗ หยุด: มีช่างที่ไม่ใช่บัญชี demo ${strangers.length} คน — นี่ไม่ใช่ DB สำเนาสำหรับถ่ายไกด์ (ดู PROGRESS / ARCHITECTURE §7)`);
+// 1. guard — never write into any DB but the guide copy (dev and guide both hold only demo people now)
+const db = (await fetch(API + '/api/setting/public').catch(() => null))?.headers.get('x-guide-db');
+if (db !== GUIDE_DB) {
+  console.error(`✗ หยุด: API ${API} ไม่ได้ชี้ DB ไกด์ (X-Guide-DB = ${db ?? 'ไม่มี'}) — เปิด API ด้วย node -r ./prisma/guide-env.js server.js ก่อน (ARCHITECTURE §7)`);
   process.exit(1);
 }
+const techs = (await get('leader01', '/api/repair/technicians')).results;
 const techId = Object.fromEntries(techs.map((t) => [t.employeeCode, t.id]));
 
 // 2. lookups
