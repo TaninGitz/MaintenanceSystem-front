@@ -26,6 +26,7 @@ interface UserRow {
   name: string;
   departmentId: number | null;
   department: Dept | null;
+  extraDepartments: Dept[]; // B25 — looked after besides the home one
   status: string;
   roles: string[];
   hasPassword: boolean;
@@ -39,6 +40,7 @@ interface Form {
   employeeCode: string;
   name: string;
   departmentId: string;
+  extraDepartmentIds: number[];
   roles: string[];
   hasPhoto: boolean;
   updatedAt: string | null;
@@ -100,7 +102,10 @@ interface Form {
                     </span>
                   </div>
                 </td>
-                <td class="whitespace-nowrap">{{ u.department ? u.department.code + (u.department.status === 'use' ? '' : ' (ลบแล้ว)') : '—' }}</td>
+                <td class="whitespace-nowrap" [title]="deptTitle(u)">
+                  {{ u.department ? u.department.code + (u.department.status === 'use' ? '' : ' (ลบแล้ว)') : '—' }}
+                  @if (u.extraDepartments.length) {<span class="badge ml-1 bg-primary-tint text-xs text-primary">+{{ u.extraDepartments.length }}</span>}
+                </td>
                 <td class="max-w-[260px]">{{ rolesText(u.roles) }}</td>
                 <td><span class="badge" [class]="badge(u.status).cls">{{ badge(u.status).label }}</span></td>
                 <td class="pr-5 text-right whitespace-nowrap">
@@ -168,6 +173,20 @@ interface Form {
               }
             </select>
           </label>
+          <!-- B25: departments looked after besides the home one (a line lead over several departments) -->
+          <fieldset class="flex flex-col gap-1.5">
+            <legend class="mb-1.5 text-sm font-semibold">แผนกที่ดูแลเพิ่ม <span class="font-normal text-muted">(ไม่บังคับ — เห็นใบ หน้าไลน์ รายงาน และยืนยันรับเครื่องแทนแผนกนั้นได้ตามสิทธิ์)</span></legend>
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-1 sm:grid-cols-2">
+              @for (d of departments; track d.id) {
+                @if (String(d.id) !== f.departmentId) {
+                  <label class="flex cursor-pointer items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-soft">
+                    <input type="checkbox" [name]="'dept-' + d.id" [checked]="f.extraDepartmentIds.includes(d.id)" (change)="f.extraDepartmentIds = toggleId(f.extraDepartmentIds, d.id)" />
+                    {{ d.code }} · {{ d.name }}
+                  </label>
+                }
+              }
+            </div>
+          </fieldset>
           <fieldset class="flex flex-col gap-1.5">
             <legend class="mb-1.5 text-sm font-semibold">Role <span class="text-danger">*</span></legend>
             <div class="grid grid-cols-[minmax(0,1fr)] gap-1 sm:grid-cols-2">
@@ -239,6 +258,9 @@ export class UserListComponent implements OnInit {
   rolesText = rolesText;
   roleLabel = (r: string) => ROLE_LABELS[r] ?? r;
   toggle = toggleRole;
+  readonly String = String;
+  toggleId = (ids: number[], id: number) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  deptTitle = (u: UserRow) => (u.extraDepartments.length ? 'ดูแลเพิ่ม: ' + u.extraDepartments.map((d) => `${d.code} · ${d.name}`).join(', ') : '');
   badge = userStatusBadge;
 
   ngOnInit() {
@@ -275,15 +297,17 @@ export class UserListComponent implements OnInit {
   }
 
   openCreate() {
-    this.form = { id: null, employeeCode: '', name: '', departmentId: '', roles: [], hasPhoto: false, updatedAt: null }; // photo: after the user exists
+    this.form = { id: null, employeeCode: '', name: '', departmentId: '', extraDepartmentIds: [], roles: [], hasPhoto: false, updatedAt: null }; // photo: after the user exists
   }
   openEdit(u: UserRow) {
-    this.form = { id: u.id, employeeCode: u.employeeCode, name: u.name, departmentId: u.departmentId ? String(u.departmentId) : '', roles: [...u.roles], hasPhoto: u.hasPhoto, updatedAt: u.updatedAt };
+    this.form = { id: u.id, employeeCode: u.employeeCode, name: u.name, departmentId: u.departmentId ? String(u.departmentId) : '', extraDepartmentIds: u.extraDepartments.map((d) => d.id), roles: [...u.roles], hasPhoto: u.hasPhoto, updatedAt: u.updatedAt };
   }
 
   async save(f: Form) {
     this.busy = true;
-    const body = { name: f.name, departmentId: f.departmentId || null, roles: f.roles };
+    // the home department is never also an extra one (the API drops it too)
+    const extraDepartmentIds = f.extraDepartmentIds.filter((id) => String(id) !== f.departmentId);
+    const body = { name: f.name, departmentId: f.departmentId || null, extraDepartmentIds, roles: f.roles };
     try {
       if (f.id) {
         await firstValueFrom(this.http.put(config.apiServer + '/api/user/update', { ...body, id: f.id, updatedAt: f.updatedAt }));

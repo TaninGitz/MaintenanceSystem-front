@@ -722,8 +722,9 @@ export const TOPICS = [
         shoot: (page) => [modalPanel(page, 'แก้ไขผู้ใช้')],
         marks: [
           [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('form > *').first(), 'รูปพนักงาน — อัปโหลดแล้วมีผลทันที ไม่ต้องกดบันทึก'],
-          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('select').first(), 'แผนกของพนักงาน — ใช้กำหนดว่าเห็นใบของไลน์ไหน'],
-          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('input[type=checkbox]').first().locator('../..'), 'Role กำหนดว่าใช้เมนูอะไรได้ — เลือกได้หลาย Role'],
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('select').first(), 'แผนกหลักของพนักงาน — ใบที่แจ้งจะเป็นของแผนกนี้'],
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('fieldset', { hasText: 'แผนกที่ดูแลเพิ่ม' }), 'แผนกที่ดูแลเพิ่ม (ถ้ามี) เช่น หัวหน้าไลน์ที่คุมหลายแผนก — เห็นใบ หน้าไลน์ รายงาน และยืนยันรับเครื่องแทนแผนกนั้นได้'],
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('fieldset', { hasText: 'Role' }), 'Role กำหนดว่าใช้เมนูอะไรได้ — เลือกได้หลาย Role'],
           [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('button[type=submit]'), 'กด "บันทึก"'],
         ],
       },

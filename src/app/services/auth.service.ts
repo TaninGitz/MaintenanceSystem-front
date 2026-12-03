@@ -10,6 +10,7 @@ export interface CurrentUser {
   employeeCode: string;
   name: string;
   departmentId: number | null;
+  departmentIds: number[]; // B25 — home + looked-after departments (report scope text)
   hasPhoto: boolean; // B19 — the photo itself: UserPhotoService
   roles: string[]; // exactly one role per user (spec §3) — roles[0]
   permissions: string[];
@@ -21,7 +22,7 @@ export interface CurrentUser {
 interface AuthResponse {
   message: string;
   accessToken: string;
-  user: { id: number; employeeCode: string; name: string; departmentId: number | null; roles: string[]; hasPhoto?: boolean };
+  user: { id: number; employeeCode: string; name: string; departmentId: number | null; departmentIds?: number[]; roles: string[]; hasPhoto?: boolean };
   mustChangePassword: boolean;
   loginMethod: LoginMethod;
   idleTimeoutSec: number;
@@ -59,6 +60,7 @@ export class AuthService {
       employeeCode: res.user.employeeCode,
       name: res.user.name,
       departmentId: res.user.departmentId,
+      departmentIds: res.user.departmentIds ?? (res.user.departmentId ? [res.user.departmentId] : []),
       hasPhoto: !!res.user.hasPhoto,
       roles: res.user.roles,
       permissions,

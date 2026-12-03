@@ -339,10 +339,13 @@ export class ReportPageComponent implements OnInit {
   get canAll() {
     return this.auth.hasPermission('report.view.all');
   }
+  // B25: every department the user looks after (home + extra)
   get myDept() {
-    const id = this.auth.currentUser?.departmentId;
-    const d = this.departments.find((x) => x.id === id);
-    return d ? `${d.code} · ${d.name}` : '';
+    const ids = this.auth.currentUser?.departmentIds ?? [];
+    return this.departments
+      .filter((x) => ids.includes(x.id))
+      .map((d) => `${d.code} · ${d.name}`)
+      .join(', ');
   }
   get preset(): Preset | null {
     return activePreset(this.st.from, this.st.to, new Date());
