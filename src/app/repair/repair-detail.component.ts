@@ -16,6 +16,7 @@ import { RepairTeamCardComponent } from './repair-team-card.component';
 import { RepairWorkLogsComponent } from './repair-work-logs.component';
 import { partLineText, partsSummary } from '../shared/repair-parts';
 import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
+import { exportExcel } from '../shared/excel-io';
 
 const TEAM = new Set<string>(TEAM_ACTIONS);
 
@@ -37,9 +38,14 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
           @if (r.reworkCount) {
             <span class="badge bg-danger-tint text-danger">ตีกลับ {{ r.reworkCount }} ครั้ง</span>
           }
-          @if (inJob) {
-            <a class="btn-ghost ml-auto h-10 px-4 text-sm" [routerLink]="['/app/job', r.id]">เปิดหน้ากำลังซ่อม →</a>
-          }
+          <!-- B26: this request as .xlsx / an A4 page to print or save as PDF (new tab) -->
+          <span class="ml-auto flex flex-wrap gap-2">
+            <button type="button" class="btn-ghost h-10 px-4 text-sm" (click)="exportExcel()">Export Excel</button>
+            <a class="btn-ghost h-10 px-4 text-sm" [href]="'print/repair/' + r.id" target="_blank" rel="noopener">พิมพ์ / PDF</a>
+            @if (inJob) {
+              <a class="btn-ghost h-10 px-4 text-sm" [routerLink]="['/app/job', r.id]">เปิดหน้ากำลังซ่อม →</a>
+            }
+          </span>
         </div>
 
         @if (topActions.length) {
@@ -259,6 +265,9 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
 export class RepairDetailComponent implements OnInit, OnDestroy {
   partsSummary = partsSummary;
   partText = partLineText;
+  exportExcel() {
+    if (this.r) exportExcel(this.http, `${config.apiServer}/api/repair/${this.r.id}/export`, this.r.code);
+  }
   r: RepairDetail | null = null;
   hasPhoto = (id: number) => !!this.r?.photoIds?.includes(id);
   notFound = false;

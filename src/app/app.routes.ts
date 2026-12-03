@@ -17,6 +17,12 @@ export const routes: Routes = [
   { path: 'r/:code', redirectTo: 'app/m/:code' },
   // QR labels — outside the app shell so only the labels print. Lazy (qrcode lib).
   {
+    // B26 — one repair request as an A4 page (print / Save as PDF), outside the app shell like print/qr
+    path: 'print/repair/:id',
+    canActivate: [authGuard],
+    loadComponent: () => import('./repair/repair-print.component').then((m) => m.RepairPrintComponent),
+  },
+  {
     path: 'print/qr',
     canActivate: [authGuard],
     loadComponent: () => import('./master/qr-print.component').then((m) => m.QrPrintComponent),

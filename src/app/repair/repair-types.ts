@@ -30,6 +30,7 @@ export interface RepairDetail {
   firstAssignedAt: string | null;
   lastDoneAt: string | null;
   closedAt: string | null;
+  autoClosed: boolean; // closed by the 12 h job (B10) — shown on the print page (B26)
   updatedAt: string;
   machineId: number;
   detail: string | null;
