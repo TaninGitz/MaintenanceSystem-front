@@ -73,6 +73,9 @@ describe('validateGuides', () => {
       ['repair number', 'เปิดใบ MR-2611-0009'],
       ['machine code', 'เลือกเครื่อง M-PRESS-01'],
       ['office machine code', 'แอร์ AC-OFF-01'],
+      ['machine code MC NO (B21)', 'เลือกเครื่อง MC-A1'],
+      ['machine code MC NO two digits', 'เครื่อง MC-S12 หยุด'],
+      ['demo employee code req05 (round 3 new user)', 'เข้าด้วย req05'],
       ['demo employee code', 'เข้าด้วย tech01'],
       ['demo employee code (leader)', 'ให้ leader02 มอบหมาย'],
       ['card number', 'แตะบัตร 1192853835'],
@@ -91,6 +94,7 @@ describe('validateGuides', () => {
 
     it('normal menu wording passes', () => {
       expect(say('กด "คิวงานช่าง" แล้วเลือกงาน — Line stop / Man-hour / Downtime')).toEqual([]);
+      expect(say('ตั้งค่า MC ทุกเครื่อง / ส่งออก Excel')).toEqual([]);
     });
   });
 });

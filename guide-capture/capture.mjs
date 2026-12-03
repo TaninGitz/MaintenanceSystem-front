@@ -55,7 +55,7 @@ async function capture(only) {
       for (const step of topic.steps) {
         try {
           const device = step.device ?? 'phone';
-          const page = await pageFor(browser, sessions, step.as, device, problems);
+          const page = await pageFor(browser, sessions, step.as, device, problems, step.password?.());
           await step.go(page);
           await settle(page, step.dialog);
           // phone: full page width · tablet/desktop: just <main> (no sidebar) · 'tight': the shot elements only (dialogs)
@@ -100,7 +100,8 @@ async function capture(only) {
   console.log(`\nเปิดดูทุกภาพ: ${path.join(OUT, 'check.html')} — ต้องไม่มีชื่อ/รูปคนจริง แล้วค่อย --publish`);
 }
 
-async function pageFor(browser, sessions, account, device, problems) {
+// password: step.password() (round 3: req05's temp password from out/new-user.json) — else the demo one
+async function pageFor(browser, sessions, account, device, problems, password = PASSWORD) {
   const key = `${account ?? '(signed-out)'}@${device}`;
   if (sessions.has(key)) return sessions.get(key);
   const ctx = await browser.newContext({
@@ -119,9 +120,9 @@ async function pageFor(browser, sessions, account, device, problems) {
     await page.goto('sign-in');
     // fill(), not typing: fast digits + Enter look like a card reader (shared/card-swipe)
     await page.fill('input[name=employeeCode]', account);
-    await page.fill('input[name=password]', PASSWORD);
+    await page.fill('input[name=password]', password);
     await page.click('button[type=submit]');
-    await page.waitForURL(/\/app\//, { waitUntil: 'commit' });
+    await page.waitForURL(/\/(app\/|change-password)/, { waitUntil: 'commit' }); // must-change accounts land on /change-password
   }
   sessions.set(key, page);
   return page;

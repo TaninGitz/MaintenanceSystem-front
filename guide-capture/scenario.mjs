@@ -1,5 +1,7 @@
-// B20 round 2 — put today's repairs in every status on the demo lines A1 / B2, so the line page,
-// the confirm / rework card, the board columns and the work-log card have something to show.
+// B20 round 2 — put today's repairs in every status on the demo lines SG / WD (B21 codes), so the line
+// page, the confirm / rework card, the board columns and the work-log card have something to show.
+// Round 3 — admin password = demo1234 (capture signs in with it), new user req05 still on its temp
+// password (first-login change-password shot → out/new-user.json), one tap of an unknown card (login log).
 // Drives the real API with demo accounts (same rules as the app — nothing is written directly).
 //
 //   node guide-capture/scenario.mjs            dry run: what it would do, writes nothing
@@ -9,6 +11,8 @@
 // any technician isn't a demo account (the dev DB has real people → it refuses to run there).
 // Idempotent per machine: a machine that already has an open repair is skipped.
 // Env: GUIDE_API (default http://localhost:3000), DEMO_PASSWORD (default demo1234).
+import fs from 'node:fs';
+
 const API = process.env.GUIDE_API ?? 'http://localhost:3000';
 const PASSWORD = process.env.DEMO_PASSWORD ?? 'demo1234';
 const APPLY = process.argv.includes('--apply');
@@ -16,13 +20,13 @@ const DEMO_CODE = /^(req|lead|tech|leader|sup)\d{2}$/;
 const ACTIVE = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'DONE', 'REWORK'];
 
 // machine → story (codes from prisma/seed-demo.js)
-// seed:mock already leaves M-PRESS-03 in progress and M-WELD-01 done → those two are skipped, and the
-// line page / confirm topics use line B2 (two awaiting confirm + a stopped machine).
+// seed:mock already leaves MC-A3 in progress and MC-S1 done → those two are skipped, and the
+// line page / confirm topics use line WD (two awaiting confirm + a stopped machine).
 const STORIES = [
-  { machine: 'M-PRESS-01', impact: 'LINE_STOP', stoppedMin: 25, symptom: 'S-01', by: 'req01', steps: [] },
-  { machine: 'M-WELD-03', impact: 'LINE_STOP', stoppedMin: 40, symptom: 'S-01', by: 'lead01', steps: [] },
+  { machine: 'MC-A1', impact: 'LINE_STOP', stoppedMin: 25, symptom: 'S-01', by: 'req01', steps: [] },
+  { machine: 'MC-S3', impact: 'LINE_STOP', stoppedMin: 40, symptom: 'S-01', by: 'lead01', steps: [] },
   {
-    machine: 'M-PRESS-02',
+    machine: 'MC-A2',
     impact: 'ABNORMAL',
     symptom: 'S-02',
     by: 'req01',
@@ -32,7 +36,7 @@ const STORIES = [
     ],
   },
   {
-    machine: 'M-PRESS-03',
+    machine: 'MC-A3',
     impact: 'QUALITY',
     symptom: 'S-03',
     by: 'lead01',
@@ -43,7 +47,7 @@ const STORIES = [
     ],
   },
   {
-    machine: 'M-WELD-01',
+    machine: 'MC-S1',
     impact: 'ABNORMAL',
     symptom: 'S-04',
     by: 'req01',
@@ -54,7 +58,7 @@ const STORIES = [
     ],
   },
   {
-    machine: 'M-WELD-02',
+    machine: 'MC-S2',
     impact: 'LINE_STOP',
     stoppedMin: 70,
     symptom: 'S-01',
@@ -139,3 +143,46 @@ for (const s of STORIES) {
   }
   console.log(`  ✓ ใบ id ${id}`);
 }
+
+// ---------------------------------------------------------------- round 3 (admin topics)
+// a. admin: fresh DB = admin123 + must change → demo1234 (capture signs every account in with it)
+const adminLogin = async (password) => {
+  const r = await fetch(API + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ employeeCode: 'admin', password }) });
+  return r.ok ? r.json() : null;
+};
+const admin = await adminLogin(PASSWORD);
+if (admin && !admin.mustChangePassword) console.log('· admin: รหัส demo แล้ว ข้าม');
+else {
+  console.log('+ admin: admin123 → รหัส demo');
+  if (APPLY) {
+    const first = (await adminLogin('admin123')) ?? fail('admin: login admin123 ไม่ได้');
+    const r = await fetch(API + '/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + first.accessToken },
+      body: JSON.stringify({ oldPassword: 'admin123', newPassword: PASSWORD }),
+    });
+    if (!r.ok) fail(`admin change-password: ${r.status}`);
+  }
+}
+
+// b. req05 — a new employee still on the temp password (sign-in topic, last step)
+const NEW_USER = 'req05';
+const newUserFile = new URL('./out/new-user.json', import.meta.url);
+if (APPLY || admin) {
+  const users = (await get('admin', '/api/user/list?q=' + NEW_USER)).results ?? [];
+  if (users.some((u) => u.employeeCode === NEW_USER)) console.log(`· ${NEW_USER}: มีแล้ว ข้าม (รหัสชั่วคราวอยู่ใน out/new-user.json)`);
+  else {
+    console.log(`+ ${NEW_USER}: ผู้ใช้ใหม่ (ยังไม่เปลี่ยนรหัส)`);
+    if (APPLY) {
+      const dept = (await get('admin', '/api/department/list')).results.find((d) => d.code === 'PROD1') ?? fail('ไม่พบแผนก PROD1');
+      const r = await post('admin', '/api/user/create', { employeeCode: NEW_USER, name: 'พนักงานใหม่ ทดลองระบบ', departmentId: dept.id, roles: ['REQUESTER'] });
+      fs.mkdirSync(new URL('./out/', import.meta.url), { recursive: true });
+      fs.writeFileSync(newUserFile, JSON.stringify({ employeeCode: NEW_USER, password: r.result.tempPassword }));
+    }
+  }
+} else console.log(`+ ${NEW_USER}: ผู้ใช้ใหม่ (หลังตั้งรหัส admin)`);
+
+// c. one tap of a card nobody owns → a failed row in the login log ("ลงทะเบียนบัตร" button)
+const UNKNOWN_CARD = '7700000999';
+console.log(`+ แตะบัตรที่ยังไม่ลงทะเบียน ${UNKNOWN_CARD} (ทุกครั้งที่รัน --apply เพิ่ม 1 แถว)`);
+if (APPLY) await fetch(API + '/api/auth/card-login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cardNo: UNKNOWN_CARD }) });

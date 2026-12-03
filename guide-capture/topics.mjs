@@ -5,6 +5,7 @@
 // step fields:
 //   image   file name in public/guide/ (without .jpg)
 //   as      demo account to sign in with (null = signed out)
+//   password () => password for `as` (default demo1234) — req05's temp one comes from scenario.mjs
 //   go      async (page) => navigate / prepare. NEVER submit anything: repairs can't be deleted.
 //   device  'phone' (default) | 'tablet' | 'desktop' | 'wide' — viewport (capture.mjs DEVICES)
 //   frame   image width: phone = full page · tablet/desktop = <main> · 'tight' = shot elements only (dialogs)
@@ -12,9 +13,12 @@
 //   shoot   page => [locators] — the image covers their union (top to bottom)
 //   marks   [[page => locator, 'คำอธิบาย'], ...] — box n = index + 1
 
+import fs from 'node:fs';
+
 const byText = (page, sel, text) => page.locator(sel, { hasText: text }).first();
 // a repair row — not the "+ แจ้งซ่อม" link (/app/repairs/new)
-const repairLink = (page) => page.locator('main a[href*="/app/repairs/"]:not([href$="/new"])').first();
+const repairLink = (page, machine) =>
+  (machine ? page.locator('main tr', { hasText: machine }) : page.locator('main')).locator('a[href*="/app/repairs/"]:not([href$="/new"])').first();
 // a direct child of the form (heading + its input) — rows are a <div> or a <label> (repair-new)
 const formRow = (page, heading) => page.locator('main form > *', { hasText: heading }).first();
 // the routed page's own elements — <main> itself stretches to the bottom of the screen
@@ -40,15 +44,27 @@ async function openBoard(page) {
   await page.goto('app/board');
   await lineSection(page, 'ภาระงานของช่าง').waitFor();
 }
-// repair detail of the scenario's in-progress job (M-PRESS-02), work-log card unfolded
+// repair detail of the scenario's in-progress job (MC-A2), work-log card unfolded
 async function openWorkLogs(page) {
   await openBoard(page);
-  await boardCard(page, 'M-PRESS-02').locator('a').first().click();
+  await boardCard(page, 'MC-A2').locator('a').first().click();
   await page.waitForURL(/\/app\/repairs\/\d+/, { waitUntil: 'commit' });
   const card = lineSection(page, 'บันทึกเวลาทำงาน');
   await card.waitFor();
   if (!(await card.locator('details[open]').count())) await card.locator('summary').click();
 }
+
+// ---- round 3 (admin) helpers
+// req05 = a new employee on the temp password scenario.mjs set (out/ is gitignored)
+const newUserPassword = () => JSON.parse(fs.readFileSync(new URL('./out/new-user.json', import.meta.url), 'utf8')).password;
+const masterTab = async (page, tab) => {
+  await page.goto('app/master?tab=' + tab);
+  await page.locator('main nav[aria-label="หมวด Master data"]').waitFor();
+};
+const tabBar = (page) => page.locator('main nav[aria-label="หมวด Master data"]');
+const card = (page, n = 0) => page.locator('main section.card').nth(n);
+const row = (page, text) => page.locator('main tr', { hasText: text }).first();
+const pageTitle = (page) => page.locator('main h2').first();
 
 const section = (page, heading) =>
   page
@@ -100,6 +116,20 @@ export const TOPICS = [
           [(page) => page.locator('main section .badge').first(), 'ป้าย "พร้อมอ่านบัตร" สีเขียว = หน้าจอพร้อมรับบัตร'],
         ],
       },
+      {
+        image: 'sign-in-3',
+        alt: 'หน้าตั้งรหัสผ่านใหม่เมื่อเข้าครั้งแรก',
+        as: 'req05',
+        password: newUserPassword,
+        go: (page) => page.waitForURL(/change-password/),
+        shoot: (page) => [page.locator('form')],
+        marks: [
+          [(page) => page.locator('form h1').locator('..'), 'เข้าครั้งแรกด้วยรหัสชั่วคราวที่ได้รับ ระบบจะพามาหน้านี้ก่อนเสมอ'],
+          [(page) => page.locator('label', { has: page.locator('input[name=old]') }), 'พิมพ์รหัสชั่วคราวที่ได้รับ'],
+          [(page) => page.locator('label', { has: page.locator('input[name=new]') }), 'ตั้งรหัสผ่านใหม่ อย่างน้อย 6 ตัวอักษร'],
+          [(page) => page.locator('form button[type=submit]'), 'กด "บันทึกรหัสผ่านใหม่" แล้วเข้าใช้งานได้ทันที'],
+        ],
+      },
     ],
   },
   {
@@ -135,7 +165,7 @@ export const TOPICS = [
         image: 'machine-qr-1',
         alt: 'หน้าเครื่องจักรหลังสแกน QR',
         as: 'req01',
-        go: (page) => page.goto('app/m/M-PRESS-01'),
+        go: (page) => page.goto('app/m/MC-A1'),
         shoot: (page) => [page.locator('header').first(), pageContent(page)],
         marks: [
           [(page) => page.locator('main h2').locator('..').locator(':scope > :not(a)'), 'ชื่อเครื่อง รุ่น และไลน์ของเครื่องที่สแกน — ตรวจว่าเป็นเครื่องที่เสียจริง'],
@@ -154,7 +184,7 @@ export const TOPICS = [
         image: 'repair-new-1',
         alt: 'ฟอร์มแจ้งซ่อม ส่วนเครื่องจักรและผลกระทบ',
         as: 'req01',
-        go: (page) => page.goto('app/repairs/new?machine=M-PRESS-01'),
+        go: (page) => page.goto('app/repairs/new?machine=MC-A1'),
         shoot: (page) => [page.locator('header').first(), formRow(page, 'เวลาเครื่องหยุด')],
         marks: [
           [(page) => formRow(page, 'เครื่องจักร'), 'เลือกเครื่อง — พิมพ์รหัสหรือชื่อเครื่อง (สแกน QR มาจะเลือกไว้ให้แล้ว)'],
@@ -166,7 +196,7 @@ export const TOPICS = [
         image: 'repair-new-2',
         alt: 'ฟอร์มแจ้งซ่อม ส่วนอาการ รูป และปุ่มส่ง',
         as: 'req01',
-        go: (page) => page.goto('app/repairs/new?machine=M-PRESS-01'),
+        go: (page) => page.goto('app/repairs/new?machine=MC-A1'),
         shoot: (page) => [formRow(page, 'จุดที่เสีย'), byText(page, 'main button', 'ส่งใบแจ้งซ่อม')],
         marks: [
           [(page) => formRow(page, 'จุดที่เสีย'), 'จุดที่เสีย — ไม่แน่ใจเว้นไว้ได้'],
@@ -203,7 +233,7 @@ export const TOPICS = [
         as: 'req01',
         go: async (page) => {
           await page.goto('app/repairs');
-          await repairLink(page).click();
+          await repairLink(page, 'MC-A3').click(); // mock open job with photos + a technician
           await page.waitForURL(/\/app\/repairs\/\d+/, { waitUntil: 'commit' });
         },
         shoot: (page) => [page.locator('header').first(), section(page, 'ข้อมูลที่แจ้ง')],
@@ -222,7 +252,7 @@ export const TOPICS = [
         as: 'req01',
         go: async (page) => {
           await page.goto('app/repairs');
-          await repairLink(page).click();
+          await repairLink(page, 'MC-A3').click(); // mock open job with photos + a technician
           await page.waitForURL(/\/app\/repairs\/\d+/, { waitUntil: 'commit' });
         },
         shoot: (page) => [section(page, 'รูป'), section(page, 'ประวัติ')],
@@ -343,7 +373,7 @@ export const TOPICS = [
         alt: 'หน้าไลน์บนแท็บเล็ต',
         as: 'lead01',
         device: 'tablet',
-        go: (page) => openLine(page, 'B2'),
+        go: (page) => openLine(page, 'WD'),
         shoot: (page) => [pageContent(page)],
         marks: [
           [(page) => page.locator('main select[aria-label="เลือกไลน์"]'), 'แผนกมีหลายไลน์ เลือกไลน์ที่แท็บเล็ตนี้ตั้งอยู่ — เครื่องจะจำไว้'],
@@ -366,7 +396,7 @@ export const TOPICS = [
         alt: 'การ์ดงานที่รอยืนยันรับเครื่อง',
         as: 'lead01',
         device: 'tablet',
-        go: (page) => openLine(page, 'B2'),
+        go: (page) => openLine(page, 'WD'),
         shoot: (page) => [lineSection(page, 'รอยืนยันรับเครื่อง')],
         marks: [
           [(page) => lineSection(page, 'รอยืนยันรับเครื่อง').locator('p', { hasText: 'ช่างกดซ่อมเสร็จ' }).first(), 'เวลาที่ช่างกดซ่อมเสร็จ และสิ่งที่ช่างแก้ไข'],
@@ -381,7 +411,7 @@ export const TOPICS = [
         device: 'tablet',
         dialog: true,
         go: async (page) => {
-          await openLine(page, 'B2');
+          await openLine(page, 'WD');
           await byText(page, 'main section[aria-label="รอยืนยันรับเครื่อง"] button', 'ตีกลับ').click();
           await page.locator('.swal2-popup .swal2-textarea').waitFor();
         },
@@ -424,7 +454,7 @@ export const TOPICS = [
         device: 'wide',
         go: async (page) => {
           await openBoard(page);
-          await boardCard(page, 'M-PRESS-01').locator('button', { hasText: 'มอบหมายช่าง' }).click();
+          await boardCard(page, 'MC-A1').locator('button', { hasText: 'มอบหมายช่าง' }).click();
           await modalPanel(page, 'มอบหมายช่างหลัก').waitFor();
         },
         frame: 'tight',
@@ -441,7 +471,7 @@ export const TOPICS = [
         device: 'wide',
         go: async (page) => {
           await openBoard(page);
-          await boardCard(page, 'M-PRESS-02').locator('button', { hasText: 'โอนงาน' }).click();
+          await boardCard(page, 'MC-A2').locator('button', { hasText: 'โอนงาน' }).click();
           await modalPanel(page, 'โอนงาน').waitFor();
         },
         frame: 'tight',
@@ -493,6 +523,320 @@ export const TOPICS = [
           [(page) => modalPanel(page, 'แก้เวลาสิ้นสุด').locator('form > div').first(), 'ใส่วันที่และเวลาที่ช่างหยุดงานจริง (24 ชม.)'],
           [(page) => modalPanel(page, 'แก้เวลาสิ้นสุด').locator('label', { hasText: 'เหตุผล' }), 'ระบุเหตุผล (บังคับ)'],
           [(page) => modalPanel(page, 'แก้เวลาสิ้นสุด').locator('button[type=submit]'), 'กด "บันทึก" — Man-hour คิดตามเวลาที่แก้ และเก็บประวัติว่าใครแก้'],
+        ],
+      },
+    ],
+  },
+  // ---------------------------------------------------------------- round 3 (admin — desktop)
+  {
+    id: 'master-machine',
+    title: 'เครื่องจักร / Component / พิมพ์ QR',
+    permission: 'master.manage',
+    routes: ['/app/master'],
+    note: 'เครื่องที่เลิกใช้ ให้กด "ปิดใช้งาน" — ลบไม่ได้เพราะมีประวัติใบแจ้งซ่อมผูกอยู่',
+    steps: [
+      {
+        image: 'master-machine-1',
+        alt: 'แท็บเครื่องจักรและโครงสร้าง Component',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'machines');
+          await page.fill('main input[aria-label="ค้นหาเครื่องจักร"]', 'MC-A');
+          await page.locator('main').getByText('MC-A1', { exact: true }).click();
+          await page.locator('main button', { hasText: '+ เพิ่ม Component' }).waitFor();
+        },
+        shoot: (page) => [tabBar(page), card(page, 0), card(page, 1)],
+        marks: [
+          [(page) => tabBar(page), 'แท็บข้อมูลหลัก: เครื่องจักร, รุ่นเครื่อง, ประเภท Component, Failure code, อะไหล่, ไลน์/แผนก'],
+          [(page) => page.locator('main input[aria-label="ค้นหาเครื่องจักร"]'), 'ค้นหาด้วยรหัสหรือชื่อเครื่อง'],
+          [(page) => page.locator('main input[aria-label^="เลือกทั้งไลน์"]').first().locator('..'), 'ติ๊กเครื่องที่ต้องการ (หรือติ๊กทั้งไลน์) แล้วกด "พิมพ์ QR" เพื่อพิมพ์ป้ายติดเครื่อง'],
+          [(page) => page.locator('main button', { hasText: '+ เพิ่มเครื่องจักร' }), 'เพิ่มเครื่องใหม่'],
+          [(page) => card(page, 1), 'กดที่เครื่องเพื่อดูโครงสร้าง Component — เพิ่มจุดย่อยด้วย "+ ย่อย" ผู้แจ้งและช่างเลือกจุดที่เสียจากรายการนี้'],
+        ],
+      },
+      {
+        image: 'master-machine-2',
+        alt: 'หน้าต่างเพิ่มเครื่องจักร',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'machines');
+          await page.locator('main button', { hasText: '+ เพิ่มเครื่องจักร' }).click();
+          await modalPanel(page, 'เพิ่มเครื่องจักร').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'เพิ่มเครื่องจักร')],
+        marks: [
+          [(page) => modalPanel(page, 'เพิ่มเครื่องจักร').locator('form > *').nth(0), 'รหัสเครื่อง — พิมพ์ลงป้าย QR ใช้ค้นหาและแจ้งซ่อม'],
+          [(page) => modalPanel(page, 'เพิ่มเครื่องจักร').locator('form > *').nth(2), 'เลือกรุ่น — ถ้ารุ่นมีแม่แบบ Component เครื่องใหม่จะได้โครงสร้างให้อัตโนมัติ'],
+          [(page) => modalPanel(page, 'เพิ่มเครื่องจักร').locator('select').last(), 'ไลน์ที่เครื่องตั้งอยู่'],
+          [(page) => modalPanel(page, 'เพิ่มเครื่องจักร').locator('button[type=submit]'), 'กด "บันทึก"'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'master-model',
+    title: 'รุ่นเครื่อง / แม่แบบ Component',
+    permission: 'master.manage',
+    note: 'แก้แม่แบบมีผลกับเครื่องที่เพิ่มใหม่เท่านั้น เครื่องเดิมไม่เปลี่ยน · ประเภท Component (เช่น Pump, Seal) ใช้จับคู่ Failure code และอะไหล่ จัดการที่แท็บ "ประเภท Component"',
+    steps: [
+      {
+        image: 'master-model-1',
+        alt: 'แท็บรุ่นเครื่องและแม่แบบ Component',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'models');
+          await page.locator('main tr', { hasText: 'Washer WS-1200' }).first().click();
+          await card(page, 1).waitFor();
+        },
+        shoot: (page) => [card(page, 0), card(page, 1)],
+        marks: [
+          [(page) => page.locator('main button', { hasText: '+ เพิ่มรุ่น' }), 'เพิ่มรุ่นเครื่อง'],
+          [(page) => card(page, 0).locator('table'), 'รายการรุ่น จำนวนเครื่อง และจำนวนจุดในแม่แบบ — กดที่รุ่นเพื่อแก้แม่แบบ'],
+          [(page) => card(page, 1), 'แม่แบบ Component ของรุ่นนั้น — เพิ่ม/แก้ได้เหมือนโครงสร้างของเครื่อง'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'master-codes',
+    title: 'Failure code / อะไหล่',
+    permission: 'master.manage',
+    note: 'รหัสที่ไม่ผูกประเภท Component = รหัสทั่วไป แสดงกับทุกจุด · รายการอะไหล่เป็นรายการอ้างอิง ระบบไม่ตัดสต็อก',
+    steps: [
+      {
+        image: 'master-codes-1',
+        alt: 'แท็บ Failure code',
+        as: 'admin',
+        device: 'desktop',
+        go: (page) => masterTab(page, 'failure-codes'),
+        shoot: (page) => [tabBar(page), card(page, 0)],
+        marks: [
+          [(page) => byText(page, 'main button', 'สาเหตุ').locator('..'), 'แยก 3 กลุ่ม: อาการ (ผู้แจ้งเลือก), สาเหตุ และการแก้ไข (ช่างเลือกตอนปิดงาน)'],
+          [(page) => page.locator('main section.card thead').first(), 'ประเภท Component ที่ผูกไว้ — ผู้ใช้จะเห็นเฉพาะรหัสที่ตรงกับจุดที่เลือก'],
+          [(page) => byText(page, 'main button', '+ เพิ่ม'), 'เพิ่มรหัสในกลุ่มที่เลือกอยู่'],
+        ],
+      },
+      {
+        image: 'master-codes-2',
+        alt: 'แท็บอะไหล่',
+        as: 'admin',
+        device: 'desktop',
+        go: (page) => masterTab(page, 'spare-parts'),
+        shoot: (page) => [tabBar(page), page.locator('main section.card tbody tr').nth(5)],
+        marks: [
+          [(page) => byText(page, 'main button', 'นำเข้า Excel').locator('..'), 'เพิ่มทีละรายการ หรือนำเข้า/ส่งออกเป็น Excel'],
+          [(page) => page.locator('main section.card thead').first(), 'รหัส ชื่อ หน่วย และประเภท Component ที่ใช้อะไหล่นี้ได้ — ช่างจะเห็นตอนบันทึกอะไหล่ที่ใช้'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'master-line',
+    title: 'ไลน์ / แผนก',
+    permission: 'master.manage',
+    note: 'แผนกเจ้าของไลน์ = แผนกที่ยืนยันรับเครื่องได้ และเห็นใบของไลน์นั้น',
+    steps: [
+      {
+        image: 'master-line-1',
+        alt: 'แท็บไลน์และแผนก',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'dept-line');
+          await page.locator('main', { hasText: 'ฝ่ายผลิต 1' }).getByText('ฝ่ายผลิต 1', { exact: true }).click();
+          await page.locator('main tbody tr td').nth(2).waitFor();
+        },
+        shoot: (page) => [tabBar(page), card(page, 0), card(page, 1)],
+        marks: [
+          [(page) => card(page, 0), 'รายชื่อแผนก — กดที่แผนกเพื่อดูไลน์ของแผนกนั้น'],
+          [(page) => card(page, 1).locator('table'), 'ไลน์ของแผนกที่เลือก'],
+          [(page) => page.locator('main button', { hasText: '+ เพิ่มไลน์' }), 'เพิ่มไลน์ให้แผนกนี้'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'users',
+    title: 'ผู้ใช้ / บัตรพนักงาน',
+    permission: 'user.manage',
+    routes: ['/app/users'],
+    note: 'ผู้ใช้ลบไม่ได้ — พนักงานลาออกให้กด "ปิดใช้งาน" · "Reset รหัส" ได้รหัสชั่วคราวที่แสดงครั้งเดียว ผู้ใช้ต้องตั้งรหัสใหม่ตอนเข้าครั้งถัดไป',
+    steps: [
+      {
+        image: 'users-1',
+        alt: 'รายชื่อผู้ใช้',
+        as: 'admin',
+        device: 'desktop',
+        go: (page) => page.goto('app/users'),
+        shoot: (page) => [pageTitle(page), page.locator('main tbody tr').nth(5)],
+        marks: [
+          [(page) => page.locator('main button', { hasText: /นำเข้า Excel|เพิ่มผู้ใช้/ }), 'เพิ่มทีละคน หรือนำเข้าหลายคนจาก Excel (ได้ไฟล์รหัสชั่วคราวกลับมา)'],
+          [(page) => page.locator('main [aria-label="ตัวกรอง"]'), 'ค้นหาและกรองตามสถานะ แผนก และ Role'],
+          [(page) => page.locator('main tbody tr').nth(1).locator('td').last(), 'แก้ไขข้อมูล, จัดการบัตร, Reset รหัส หรือปิดใช้งาน'],
+        ],
+      },
+      {
+        image: 'users-2',
+        alt: 'หน้าต่างแก้ไขผู้ใช้',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/users');
+          await row(page, 'req02').locator('button', { hasText: 'แก้ไข' }).click();
+          await modalPanel(page, 'แก้ไขผู้ใช้').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'แก้ไขผู้ใช้')],
+        marks: [
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('form > *').first(), 'รูปพนักงาน — อัปโหลดแล้วมีผลทันที ไม่ต้องกดบันทึก'],
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('select').first(), 'แผนกของพนักงาน — ใช้กำหนดว่าเห็นใบของไลน์ไหน'],
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('input[type=checkbox]').first().locator('../..'), 'Role กำหนดว่าใช้เมนูอะไรได้ — เลือกได้หลาย Role'],
+          [(page) => modalPanel(page, 'แก้ไขผู้ใช้').locator('button[type=submit]'), 'กด "บันทึก"'],
+        ],
+      },
+      {
+        image: 'users-3',
+        alt: 'หน้าต่างบัตรพนักงาน',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/users');
+          await row(page, 'req02').locator('button', { hasText: 'บัตร (' }).click();
+          await modalPanel(page, 'บัตร').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'บัตร')],
+        marks: [
+          [(page) => modalPanel(page, 'บัตร').locator('input').first(), 'แตะบัตรใหม่ที่เครื่องอ่าน หรือพิมพ์เลขบัตร 10 หลัก แล้วกด "ผูกบัตร"'],
+          [(page) => modalPanel(page, 'บัตร').locator('input[type=checkbox]').locator('..'), 'บัตรหาย/เปลี่ยนบัตร — ติ๊กไว้ บัตรเดิมจะถูกยกเลิกให้'],
+          [(page) => modalPanel(page, 'บัตร').locator('button', { hasText: 'ยกเลิก' }).first().locator('..'), 'บัตรที่ผูกอยู่ — กด "ยกเลิก" เมื่อบัตรหาย'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'login-log',
+    title: 'ประวัติ login / ลงทะเบียนบัตร',
+    permission: 'user.manage',
+    routes: ['/app/login-log'],
+    steps: [
+      {
+        image: 'login-log-1',
+        alt: 'ประวัติ login กรองเฉพาะที่ไม่สำเร็จ',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/login-log');
+          await page.locator('main select[aria-label="ผล"]').selectOption('0');
+          await page.locator('main button[aria-label^="ลงทะเบียนบัตร"]').first().waitFor();
+        },
+        shoot: (page) => [pageTitle(page), page.locator('main tbody tr').first()],
+        marks: [
+          [(page) => page.locator('main [aria-label="ตัวกรอง"]'), 'กรองตามช่วงวันที่ วิธีเข้า (รหัสผ่าน/บัตร) ผล และเหตุผลที่ไม่สำเร็จ'],
+          [(page) => page.locator('main tbody tr').first().locator('td').nth(4), 'เหตุผลที่เข้าไม่ได้ เช่น รหัสผ่านผิด หรือบัตรที่ยังไม่ได้ลงทะเบียน'],
+          [(page) => page.locator('main button[aria-label^="ลงทะเบียนบัตร"]').first(), 'พนักงานแตะบัตรใหม่แล้วเข้าไม่ได้ กด "ลงทะเบียน" เพื่อผูกบัตรนั้นกับผู้ใช้ได้เลย'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'calendar',
+    title: 'ปฏิทินวันทำงาน',
+    permission: ['calendar.company', 'calendar.line'],
+    routes: ['/app/calendar'],
+    note: 'วันทำงานเริ่ม 07:00 ถึง 07:00 ของวันถัดไป · วันหยุดใช้หักออกจาก Downtime สุทธิ ช่างยังรับงานในวันหยุดได้ตามปกติ · หัวหน้าตั้งได้เฉพาะวันหยุดรายไลน์',
+    steps: [
+      {
+        image: 'calendar-1',
+        alt: 'ปฏิทินวันทำงานทั้งโรงงาน',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/calendar');
+          await section(page, 'วันหยุดบริษัท').waitFor();
+        },
+        shoot: (page) => [pageTitle(page), pageContent(page)],
+        marks: [
+          [(page) => page.locator('main select[aria-label="ดูปฏิทินของ"]'), 'ดูปฏิทินทั้งโรงงาน หรือเลือกไลน์เพื่อตั้งวันหยุด/วันทำงานพิเศษเฉพาะไลน์'],
+          [(page) => section(page, 'วันหยุดประจำสัปดาห์').locator('[aria-label="วันหยุดประจำสัปดาห์ทั้งโรงงาน"]'), 'กดเลือกวันหยุดประจำสัปดาห์ของทั้งโรงงาน แล้วกด "บันทึก"'],
+          [(page) => byText(page, 'main button', '+ ตั้งรายไลน์'), 'ไลน์ที่หยุดไม่เหมือนโรงงาน ตั้งแยกได้ที่นี่'],
+          [(page) => section(page, 'วันหยุดบริษัท'), 'วันหยุดบริษัท — เพิ่มทีละวัน หรือนำเข้าทั้งปีจาก Excel'],
+        ],
+      },
+      {
+        image: 'calendar-2',
+        alt: 'หน้าต่างตั้งวันหยุดเฉพาะไลน์แบบช่วงเวลา',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/calendar');
+          const pick = page.locator('main select[aria-label="ดูปฏิทินของ"]');
+          await pick.waitFor();
+          await pick.selectOption({ label: (await pick.locator('option', { hasText: 'WD ' }).first().textContent()).trim() });
+          await page.waitForTimeout(600);
+          await page.locator('main button', { hasText: /^\s*16(\s|$)/ }).first().click();
+          await modalPanel(page, 'Line WD').getByLabel('เฉพาะช่วงเวลา').check();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'Line WD')],
+        marks: [
+          [(page) => modalPanel(page, 'Line WD').locator('h3'), 'ไลน์และวันที่ที่กด — กดวันในปฏิทินของไลน์เพื่อเปิดหน้าต่างนี้'],
+          [(page) => modalPanel(page, 'Line WD').getByText('ทั้งวัน').locator('../..'), 'หยุดทั้งวัน หรือเฉพาะช่วงเวลา (เช่น หยุดตั้งแต่ 12:00) — วันที่ปกติหยุด จะเป็นการตั้งวันทำงานพิเศษ (OT) แทน'],
+          [(page) => modalPanel(page, 'Line WD').locator('input[placeholder^="เช่น"]'), 'เหตุผล เช่น ซ่อมใหญ่ / ไม่มีแผนผลิต'],
+          [(page) => modalPanel(page, 'Line WD').locator('button[type=submit]'), 'กด "บันทึก" — Downtime ของใบในวันนั้นคำนวณใหม่ให้อัตโนมัติ'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'settings',
+    title: 'ค่าระบบ',
+    permission: 'setting.manage',
+    routes: ['/app/settings'],
+    note: 'ค่าใหม่มีผลทันทีกับทุกใบ รวมใบที่ค้างอยู่ · ทุกการแก้เก็บไว้ในประวัติการเปลี่ยนแปลง',
+    steps: [
+      {
+        image: 'settings-1',
+        alt: 'หน้าค่าระบบ',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/settings');
+          await page.locator('main section[aria-label]').first().waitFor();
+        },
+        shoot: (page) => [pageTitle(page), page.locator('main section[aria-label]').nth(1)],
+        marks: [
+          [(page) => page.locator('main section[aria-label] h3').first(), 'ค่าแยกเป็นกลุ่ม: การเข้าใช้งาน, แจ้งเตือน/ปิดใบอัตโนมัติ, ใบแจ้งซ่อม/เวลาทำงาน, รายงาน'],
+          [(page) => page.locator('main section[aria-label] label').first(), 'ชื่อค่า ช่วงที่ตั้งได้ และค่าเริ่มต้น'],
+          [(page) => page.locator('main section[aria-label] input').first().locator('..'), 'แก้ตัวเลข หรือกด "ค่าเริ่มต้น" เพื่อกลับไปค่าเดิม แล้วกด "บันทึก" ที่แถบด้านล่าง'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'audit-log',
+    title: 'ประวัติการเปลี่ยนแปลง (Audit Log)',
+    permission: 'audit.view',
+    routes: ['/app/audit-log'],
+    steps: [
+      {
+        image: 'audit-log-1',
+        alt: 'ประวัติการเปลี่ยนแปลง',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await page.goto('app/audit-log');
+          await page.locator('main tbody tr').first().waitFor();
+        },
+        shoot: (page) => [pageTitle(page), page.locator('main tbody tr').last()],
+        marks: [
+          [(page) => pageTitle(page).locator('xpath=following-sibling::div[1]'), 'กรองตามประเภทข้อมูล รหัสรายการ ผู้ทำรายการ และช่วงวันที่'],
+          [(page) => page.locator('main thead'), 'ทุกการเพิ่ม/แก้/ปิดใช้งานข้อมูลหลัก ผู้ใช้ ปฏิทิน และค่าระบบ — ใครทำ เมื่อไหร่'],
+          [(page) => page.locator('main tbody tr').first().locator('td').last(), 'ค่าก่อนและหลังแก้'],
         ],
       },
     ],

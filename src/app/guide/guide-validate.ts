@@ -7,6 +7,7 @@ import { Guide } from './guide.types';
 const FORBIDDEN: { re: RegExp; why: string }[] = [
   { re: /MR-\d{4}-\d{4}/i, why: 'เลขใบซ่อม' },
   { re: /\b(?:M|AC)-[A-Z]+-\d{2}\b/, why: 'รหัสเครื่อง' },
+  { re: /\bMC-[A-Z]\d+\b/, why: 'รหัสเครื่อง' }, // B21 MC NO (MC-A1, MC-S6)
   { re: /\b(?:req|lead|leader|tech|sup|off)\d{2}\b/i, why: 'รหัสพนักงาน demo' },
   { re: /\b\d{10}\b/, why: 'เลขบัตร' },
   { re: /\/app\//, why: 'path ภายใน' },

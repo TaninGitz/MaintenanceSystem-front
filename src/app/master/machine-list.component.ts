@@ -120,11 +120,11 @@ interface Form {
       <form class="space-y-3" (ngSubmit)="save()">
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">รหัสเครื่อง (พิมพ์ลง QR)</span>
-          <input class="field font-mono" name="code" placeholder="เช่น M-PRESS-03" maxlength="20" [(ngModel)]="form.code" />
+          <input class="field font-mono" name="code" placeholder="เช่น MC-A6" maxlength="20" [(ngModel)]="form.code" />
         </label>
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">ชื่อเครื่อง</span>
-          <input class="field" name="name" placeholder="เช่น Press 200T #3" maxlength="100" [(ngModel)]="form.name" />
+          <input class="field" name="name" placeholder="เช่น Press A6" maxlength="100" [(ngModel)]="form.name" />
         </label>
         <label class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">รุ่น <span class="font-normal text-muted">(ไม่บังคับ)</span></span>
