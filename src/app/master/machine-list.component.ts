@@ -109,11 +109,15 @@ interface Form {
       }
     </section>
 
-    @if (active; as m) {
-      <app-component-tree [machine]="m" [machines]="machines" (changed)="load()" />
-    } @else {
-      <section class="card p-8 text-center text-muted">เลือกเครื่องจักรเพื่อดู Component</section>
-    }
+    <!-- user 2026-12-03: two columns (xl) — the tree stays on screen while the machine list scrolls; a tall
+         tree scrolls inside its own box -->
+    <div class="xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:rounded-3xl">
+      @if (active; as m) {
+        <app-component-tree [machine]="m" [machines]="machines" (changed)="load()" />
+      } @else {
+        <section class="card p-8 text-center text-muted">เลือกเครื่องจักรเพื่อดู Component</section>
+      }
+    </div>
     </div>
 
     <app-modal [open]="showModal" [title]="form.id ? 'แก้ไขเครื่องจักร' : 'เพิ่มเครื่องจักร'" (close)="showModal = false">
