@@ -28,7 +28,8 @@ export type IconName =
   | 'history'
   | 'wrench'
   | 'card'
-  | 'help';
+  | 'help'
+  | 'search';
 
 // Small inline-SVG icon set (Heroicons-mini style paths) — no icon library dependency,
 // consistent with the template's conservative-stack philosophy (GUIDE §4). Usage:
@@ -65,6 +66,9 @@ export type IconName =
       }
       @case ('upload') {
         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.25 13.25a.75.75 0 001.5 0V4.612l1.97 2.158a.75.75 0 101.06-1.06l-3.25-3.5a.75.75 0 00-1.06 0l-3.25 3.5a.75.75 0 101.06 1.06l1.97-2.158v8.638zM3.5 12.75a.75.75 0 01.75.75v2.5a.75.75 0 00.75.75h10a.75.75 0 00.75-.75v-2.5a.75.75 0 011.5 0v2.5A2.25 2.25 0 0115 18.5H5a2.25 2.25 0 01-2.25-2.25v-2.5a.75.75 0 01.75-.75z" clip-rule="evenodd"/></svg>
+      }
+      @case ('search') {
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd"/></svg>
       }
       @case ('chevron') {
         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>

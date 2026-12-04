@@ -164,6 +164,7 @@ export class RepairNewComponent implements OnInit {
   readonly maxPhotos = MAX_PHOTOS;
   machines: Machine[] = [];
   machine: Machine | null = null;
+  machineOptions: SearchableOption[] = [];
   components: { id: number; label: string; componentTypeId: number | null }[] = [];
   symptoms: Code[] = [];
   impact: string | null = null;
@@ -189,9 +190,6 @@ export class RepairNewComponent implements OnInit {
     this.backLink = this.fromLine ? '/app/line' : '/app/repairs';
   }
 
-  get machineOptions(): SearchableOption[] {
-    return this.machines.map((m) => ({ id: m.id, label: `${m.code} · ${m.name}`, sublabel: lineLabel(m.line) }));
-  }
   get timeOk() {
     return !!parseHHmm(this.stoppedTime);
   }
@@ -207,6 +205,9 @@ export class RepairNewComponent implements OnInit {
     this.http.get<{ results: Machine[] }>(config.apiServer + '/api/machine/list').subscribe({
       next: (res) => {
         this.machines = res.results;
+        // a plain field, not a getter: a fresh array each change-detection pass would make
+        // the select's ngOnChanges fire every time and wipe what the user is typing
+        this.machineOptions = this.machines.map((m) => ({ id: m.id, label: `${m.code} · ${m.name}`, sublabel: lineLabel(m.line) }));
         const code = this.route.snapshot.queryParamMap.get('machine');
         const m = code ? this.machines.find((x) => x.code === code) : undefined;
         if (m) this.pickMachine(m.id);

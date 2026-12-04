@@ -345,22 +345,39 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
   deductedLabel = deductedLabel;
   minutes = minutesLabel;
 
+  // Subscribe (not snapshot): a link to another request from this page (e.g. "ตอนนี้คุณกำลังทำ
+  // MR-…" in the team card) reuses this component — only the :id param changes.
   ngOnInit() {
-    this.id = Number(this.route.snapshot.paramMap.get('id'));
-    this.load();
+    this.route.paramMap.subscribe((p) => {
+      this.id = Number(p.get('id'));
+      this.r = null;
+      this.notFound = false;
+      this.viewer = null;
+      this.clearPhotos();
+      this.load();
+    });
   }
 
   ngOnDestroy() {
-    this.photoUrls.forEach((p) => URL.revokeObjectURL(p.url));
+    this.clearPhotos();
   }
 
+  private clearPhotos() {
+    this.photoUrls.forEach((p) => URL.revokeObjectURL(p.url));
+    this.photoUrls = [];
+  }
+
+  // Responses for a request we've already navigated away from are dropped (`id !== this.id`).
   load() {
-    this.http.get<{ result: RepairDetail }>(`${config.apiServer}/api/repair/${this.id}`).subscribe({
+    const id = this.id;
+    this.http.get<{ result: RepairDetail }>(`${config.apiServer}/api/repair/${id}`).subscribe({
       next: (res) => {
+        if (id !== this.id) return;
         this.r = res.result;
         this.loadPhotos();
       },
       error: (err) => {
+        if (id !== this.id) return;
         if (err.status === 404) this.notFound = true;
         else AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || 'โหลดข้อมูลไม่สำเร็จ', icon: 'error' });
       },
@@ -369,10 +386,14 @@ export class RepairDetailComponent implements OnInit, OnDestroy {
 
   // Photos need the auth header → fetch as blobs (an <img src> can't send it).
   private loadPhotos() {
+    const id = this.id;
     const have = new Set(this.photoUrls.map((p) => p.id));
     for (const a of this.r!.attachments.filter((x) => !have.has(x.id))) {
       this.http.get(`${config.apiServer}/api/repair/attachment/${a.id}`, { responseType: 'blob' }).subscribe({
-        next: (blob) => (this.photoUrls = [...this.photoUrls, { id: a.id, stage: a.stage, url: URL.createObjectURL(blob) }].sort((x, y) => x.id - y.id)),
+        next: (blob) => {
+          if (id !== this.id) return;
+          this.photoUrls = [...this.photoUrls, { id: a.id, stage: a.stage, url: URL.createObjectURL(blob) }].sort((x, y) => x.id - y.id);
+        },
       });
     }
   }
