@@ -200,7 +200,7 @@ export const TOPICS = [
         shoot: (page) => [page.locator('header').first(), formRow(page, 'เวลาเครื่องหยุด')],
         marks: [
           [(page) => formRow(page, 'เครื่องจักร'), 'เลือกเครื่อง — พิมพ์รหัสหรือชื่อเครื่อง (สแกน QR มาจะเลือกไว้ให้แล้ว)'],
-          [(page) => page.locator('main fieldset').first(), 'เลือกผลกระทบ: "เครื่องหยุด (Line stop)" เมื่อไลน์ผลิตไม่ได้ / "เดินได้แต่ผิดปกติ" / "กระทบคุณภาพ"'],
+          [(page) => page.locator('main fieldset').first(), 'เลือกผลกระทบ: "เครื่องหยุด (Line stop)" เมื่อไลน์ผลิตไม่ได้ / "เดินได้แต่ผิดปกติ" / "กระทบคุณภาพ" · ขอให้ช่างมาติดตั้งอุปกรณ์เสริม เลือก "Job modify"'],
           [(page) => formRow(page, 'เวลาเครื่องหยุด'), 'เวลาที่เครื่องเริ่มหยุดหรือผิดปกติ — ใส่ย้อนหลังได้ถ้าแจ้งช้า'],
         ],
       },
@@ -216,6 +216,25 @@ export const TOPICS = [
           [(page) => formRow(page, 'รายละเอียด'), 'อธิบายเพิ่มให้ช่างเข้าใจ เช่น เกิดตอนไหน มีเสียงหรือกลิ่นอะไร'],
           [(page) => page.locator('main label', { hasText: '+' }).first(), 'แนบรูปจุดที่เสีย ได้ไม่เกิน 5 รูป'],
           [(page) => byText(page, 'main button', 'ส่งใบแจ้งซ่อม'), 'กด "ส่งใบแจ้งซ่อม" — ช่างจะได้รับแจ้งเตือนทันที'],
+        ],
+      },
+      // B31 — Job modify (B30): ask MM to install an accessory, not a Breakdown
+      {
+        image: 'repair-new-3',
+        alt: 'ฟอร์มแจ้งซ่อมแบบ Job modify ขอติดตั้งอุปกรณ์เสริม',
+        as: 'req01',
+        go: async (page) => {
+          await page.goto('app/repairs/new?machine=MC-A1');
+          await page.locator('main fieldset label', { hasText: 'Job modify' }).click();
+          await page.locator('main input[name=stoppedTime]').waitFor({ state: 'detached' });
+          await page.locator('main textarea[name=detail]').fill('ขอติดตั้งพัดลมเป่าชิ้นงานที่ทางออกแม่พิมพ์ 1 ตัว'); // typed only — never sent
+        },
+        shoot: (page) => [page.locator('main fieldset').first(), byText(page, 'main button', 'ส่งใบแจ้งซ่อม')],
+        marks: [
+          [(page) => page.locator('main fieldset label', { hasText: 'Job modify' }), 'เลือก "Job modify" เมื่อต้องการให้ช่างมาติดตั้งหรือดัดแปลงอุปกรณ์เสริม — ไม่ใช่เครื่องเสีย จึงไม่นับเป็น Breakdown / Downtime'],
+          [(page) => formRow(page, 'จุดที่ติดตั้ง'), 'จุดที่จะให้ติดตั้ง — ไม่แน่ใจเว้นไว้ได้'],
+          [(page) => formRow(page, 'รายละเอียดงาน'), 'บอกว่าต้องการติดตั้งอะไร ตรงไหน (บังคับ) — ไม่ต้องเลือกอาการหรือเวลาเครื่องหยุด'],
+          [(page) => byText(page, 'main button', 'ส่งใบแจ้งซ่อม'), 'กด "ส่งใบแจ้งซ่อม" — ขั้นต่อไปเหมือนใบซ่อม: ช่างรับงาน → ทำเสร็จ → หัวหน้าไลน์ยืนยัน'],
         ],
       },
     ],
@@ -413,6 +432,26 @@ export const TOPICS = [
             (page) => byText(page, 'main section[aria-label="บันทึกการซ่อม"] button', 'ซ่อมเสร็จ').locator('..'),
             'ยังซ่อมต่อไม่ได้เพราะขาดของ กด "รออะไหล่" · ซ่อมเสร็จแล้ว กด "ซ่อมเสร็จ"',
           ],
+        ],
+      },
+      // B31 — the done form of a Job modify (B30): only "สิ่งที่ทำ" (scenario.mjs: tech03's MC-A4 job)
+      {
+        image: 'tech-done-2',
+        alt: 'ฟอร์มบันทึกงานของใบ Job modify',
+        as: 'tech03',
+        go: async (page) => {
+          await page.goto('app/queue?tab=mine');
+          await byText(page, 'main button', 'งานของฉัน').click();
+          await page.locator('main article', { hasText: 'MC-A4' }).locator('a[href*="/app/job/"]').first().click();
+          await page.waitForURL(/\/app\/job\/\d+/, { waitUntil: 'commit' });
+          await page.locator('main textarea[name=modifyDone]').waitFor();
+        },
+        shoot: (page) => [page.locator('main section[aria-label="ตัวจับเวลา"]').locator('xpath=following-sibling::section[1]'), page.locator('main section[aria-label="บันทึกการซ่อม"]')],
+        marks: [
+          [(page) => page.locator('main section[aria-label="ตัวจับเวลา"]').locator('xpath=following-sibling::section[1]'), 'ใบ Job modify แสดง "งานที่ขอ" — สิ่งที่ผู้แจ้งต้องการให้ติดตั้ง'],
+          [(page) => page.locator('main section[aria-label="บันทึกการซ่อม"] label', { hasText: 'จุดที่ติดตั้ง' }), 'จุดที่ติดตั้ง — ไม่บังคับ'],
+          [(page) => page.locator('main section[aria-label="บันทึกการซ่อม"] label', { hasText: 'สิ่งที่ทำ' }), 'สิ่งที่ทำ (บังคับ) — งาน Job modify ไม่ต้องเลือกสาเหตุหรือการแก้ไข'],
+          [(page) => byText(page, 'main section[aria-label="บันทึกการซ่อม"] button', 'ทำเสร็จ'), 'ทำเสร็จแล้ว กด "ทำเสร็จ" — ส่งให้หัวหน้าไลน์ยืนยันเหมือนใบซ่อม'],
         ],
       },
     ],

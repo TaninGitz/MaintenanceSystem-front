@@ -70,6 +70,18 @@ const STORIES = [
       { as: 'tech05', action: 'done', cause: 'C-01', fix: 'A-01' },
     ],
   },
+  // B31 — a Job modify (B30) in progress → the technician's "บันทึกงาน" form (tech-done-2). tech03, not
+  // tech02: tech02's first "งานของฉัน" job is what tech-job-1 / tech-done-1 shoot.
+  {
+    machine: 'MC-A4',
+    impact: 'MODIFY',
+    detail: 'ขอติดตั้งพัดลมเป่าชิ้นงานที่ทางออกแม่พิมพ์ 1 ตัว',
+    by: 'req01',
+    steps: [
+      { as: 'tech03', action: 'claim' },
+      { as: 'tech03', action: 'start' },
+    ],
+  },
 ];
 
 const tokens = new Map();
@@ -130,8 +142,12 @@ for (const s of STORIES) {
   if (!APPLY) continue;
 
   const comps = (await get('leader01', `/api/component/list?machineId=${m.id}`)).results.filter((c) => c.status === 'use');
-  const body = { machineId: m.id, impact: s.impact, symptomCodeId: codeId(s.symptom), detail: 'ข้อมูลตัวอย่างสำหรับไกด์' };
-  body.stoppedAt = new Date(Date.now() - (s.stoppedMin ?? 10) * 60_000).toISOString(); // required for every impact
+  const body = { machineId: m.id, impact: s.impact, detail: s.detail ?? 'ข้อมูลตัวอย่างสำหรับไกด์' };
+  if (s.impact !== 'MODIFY') {
+    // a Job modify (B30) has no symptom / stop time — the API stamps stoppedAt itself
+    body.symptomCodeId = codeId(s.symptom);
+    body.stoppedAt = new Date(Date.now() - (s.stoppedMin ?? 10) * 60_000).toISOString();
+  }
   const created = await post(s.by, '/api/repair/create', body);
   const id = created.result.id;
 
