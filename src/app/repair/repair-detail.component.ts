@@ -89,13 +89,17 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
                 <div><dt class="text-muted">เครื่องจักร</dt><dd><span class="font-mono font-semibold">{{ r.machine.code }}</span> · {{ r.machine.name }}</dd></div>
                 <div><dt class="text-muted">ไลน์ / แผนกที่แจ้ง</dt><dd>{{ lineText }} · {{ deptText }}</dd></div>
                 <div><dt class="text-muted">ผลกระทบ</dt><dd [class.font-semibold]="r.impact === 'LINE_STOP'" [class.text-danger]="r.impact === 'LINE_STOP'">{{ impact(r.impact) }}</dd></div>
-                <div><dt class="text-muted">อาการ</dt><dd>{{ r.symptomCode?.name || r.symptomOther }}@if (!r.symptomCode) {<span class="text-muted"> (อื่นๆ)</span>}</dd></div>
-                <div><dt class="text-muted">เวลาเครื่องหยุด</dt><dd>{{ when(r.stoppedAt) }}</dd></div>
+                @if (r.impact === 'MODIFY') {
+                  <div><dt class="text-muted">Breakdown</dt><dd class="text-muted">ไม่คิด (Job modify)</dd></div>
+                } @else {
+                  <div><dt class="text-muted">อาการ</dt><dd>{{ r.symptomCode?.name || r.symptomOther }}@if (!r.symptomCode) {<span class="text-muted"> (อื่นๆ)</span>}</dd></div>
+                  <div><dt class="text-muted">เวลาเครื่องหยุด</dt><dd>{{ when(r.stoppedAt) }}</dd></div>
+                }
                 <div><dt class="text-muted">แจ้งเมื่อ / ผู้แจ้ง</dt><dd class="flex flex-wrap items-center gap-x-1.5">{{ when(r.reportedAt) }} · <app-user-avatar [userId]="r.reportedBy.id" [name]="r.reportedBy.name" [hasPhoto]="hasPhoto(r.reportedBy.id)" class="h-6 w-6 bg-primary-tint text-[10px] text-primary" />{{ r.reportedBy.name }}</dd></div>
-                <div><dt class="text-muted">จุดที่เสียที่แจ้ง</dt><dd>{{ r.reportedComponent?.name || '—' }}</dd></div>
+                <div><dt class="text-muted">{{ r.impact === 'MODIFY' ? 'จุดที่ติดตั้ง' : 'จุดที่เสียที่แจ้ง' }}</dt><dd>{{ r.reportedComponent?.name || '—' }}</dd></div>
                 <div><dt class="text-muted">ช่างหลัก</dt><dd class="flex items-center gap-1.5">@if (r.primaryTech; as t) {<app-user-avatar [userId]="t.id" [name]="t.name" [hasPhoto]="hasPhoto(t.id)" class="h-6 w-6 bg-primary-tint text-[10px] text-primary" />{{ t.name }}} @else {—}</dd></div>
                 @if (r.detail) {
-                  <div class="sm:col-span-2"><dt class="text-muted">รายละเอียด</dt><dd class="whitespace-pre-line">{{ r.detail }}</dd></div>
+                  <div class="sm:col-span-2"><dt class="text-muted">{{ r.impact === 'MODIFY' ? 'รายละเอียดงาน' : 'รายละเอียด' }}</dt><dd class="whitespace-pre-line">{{ r.detail }}</dd></div>
                 }
                 @if (r.status === 'ON_HOLD' && r.holdReason) {
                   <div class="sm:col-span-2 rounded-2xl bg-hold-tint px-4 py-2 text-hold-ink"><dt class="font-semibold">กำลังรอ</dt><dd>{{ r.holdReason }}</dd>@if (r.waitingParts.length) {<dd class="mt-1 text-sm">อะไหล่: {{ partsSummary(r.waitingParts) }}</dd>}</div>
@@ -103,13 +107,18 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
               </dl>
             </section>
 
-            @if (r.actualComponent || r.causeCode || r.causeOther) {
+            @if (r.actualComponent || r.causeCode || r.causeOther || r.actionOther) {
               <section class="card animate-fade-up p-5">
-                <h3 class="mb-3 text-lg font-bold">ผลการซ่อม</h3>
+                <h3 class="mb-3 text-lg font-bold">{{ r.impact === 'MODIFY' ? 'ผลการทำงาน' : 'ผลการซ่อม' }}</h3>
                 <dl class="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                  <div><dt class="text-muted">จุดเสียจริง</dt><dd>{{ r.actualComponent?.name || '—' }}</dd></div>
-                  <div><dt class="text-muted">สาเหตุ</dt><dd>{{ r.causeCode?.name || r.causeOther || '—' }}</dd></div>
-                  <div><dt class="text-muted">การแก้ไข</dt><dd>{{ r.actionCode?.name || r.actionOther || '—' }}</dd></div>
+                  @if (r.impact === 'MODIFY') {
+                    <div><dt class="text-muted">จุดที่ติดตั้ง</dt><dd>{{ r.actualComponent?.name || '—' }}</dd></div>
+                    <div class="sm:col-span-2"><dt class="text-muted">สิ่งที่ทำ</dt><dd class="whitespace-pre-line">{{ r.actionOther || '—' }}</dd></div>
+                  } @else {
+                    <div><dt class="text-muted">จุดเสียจริง</dt><dd>{{ r.actualComponent?.name || '—' }}</dd></div>
+                    <div><dt class="text-muted">สาเหตุ</dt><dd>{{ r.causeCode?.name || r.causeOther || '—' }}</dd></div>
+                    <div><dt class="text-muted">การแก้ไข</dt><dd>{{ r.actionCode?.name || r.actionOther || '—' }}</dd></div>
+                  }
                   <div><dt class="text-muted">ซ่อมเสร็จล่าสุด</dt><dd>{{ when(r.lastDoneAt) }}</dd></div>
                   @if (r.prevention) {
                     <div class="sm:col-span-2"><dt class="text-muted">มาตรการป้องกัน</dt><dd class="whitespace-pre-line">{{ r.prevention }}</dd></div>
@@ -182,7 +191,7 @@ const TEAM = new Set<string>(TEAM_ACTIONS);
                     <p class="text-xl font-bold">{{ minutes(d.netMin) }}</p>
                   </div>
                 </div>
-                <p class="mt-2 text-xs text-muted">{{ d.isFinal ? 'เวลาเครื่องหยุด → ซ่อมเสร็จครั้งล่าสุด' : 'ยังไม่ซ่อมเสร็จ — นับถึงตอนนี้' }}@if (!d.countsAsDowntime) { · ไม่นับใน KPI Downtime (ไม่ใช่ Line stop)}</p>
+                <p class="mt-2 text-xs text-muted">{{ d.isFinal ? 'เวลาเครื่องหยุด → ซ่อมเสร็จครั้งล่าสุด' : 'ยังไม่ซ่อมเสร็จ — นับถึงตอนนี้' }}@if (!d.countsAsDowntime) { · ไม่นับใน KPI Downtime ({{ r.impact === 'MODIFY' ? 'Job modify' : 'ไม่ใช่ Line stop' }})}</p>
                 @if (r.segments.length) {
                   <p class="mt-3 text-sm font-semibold">เวลาหายไปตรงไหน <span class="font-normal text-muted">(ตามปฏิทิน)</span></p>
                   <div class="mt-1.5 flex h-3 w-full overflow-hidden rounded-full bg-soft" aria-label="แถบเวลา">

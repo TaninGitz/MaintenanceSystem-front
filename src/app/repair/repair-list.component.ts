@@ -8,7 +8,7 @@ import { AuthService } from '../services/auth.service';
 import AppSwal from '../shared/swal-theme';
 import { lineLabel } from '../shared/master-label';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import { IMPACTS, showDateTime } from '../shared/repair';
+import { IMPACTS, showDateTime, symptomText } from '../shared/repair';
 import { DateInputComponent } from '../shared/date-input/date-input.component';
 import { downloadBlob, buildExportFilename } from '../shared/file-download';
 
@@ -17,6 +17,7 @@ interface Row {
   code: string;
   status: string;
   impact: string;
+  detail?: string | null;
   priority: string;
   reportedAt: string;
   symptomOther: string | null;
@@ -105,7 +106,7 @@ const FILTERS = LIST_TABS;
                     <span class="font-mono font-semibold">{{ r.machine.code }}</span>
                     <span class="block text-xs text-muted">{{ lineText(r) }}</span>
                   </td>
-                  <td class="max-w-[220px] truncate">{{ r.symptomCode?.name || r.symptomOther }}</td>
+                  <td class="max-w-[220px] truncate">{{ symptom(r) }}</td>
                   <td><span class="badge whitespace-nowrap" [class]="status(r).cls">{{ status(r).label }}</span></td>
                   <td class="whitespace-nowrap text-muted">{{ when(r.reportedAt) }}<span class="block text-xs">{{ r.reportedBy.name }}</span></td>
                   <td class="whitespace-nowrap">{{ r.primaryTech?.name || '—' }}</td>
@@ -148,6 +149,7 @@ export class RepairListComponent implements OnInit {
     return this.auth.hasPermission('repair.create');
   }
   status = (r: Row) => repairStatusBadge(r.status);
+  symptom = symptomText;
   prio = (r: Row) => priorityBadge(r.priority, r.impact === 'LINE_STOP');
   when = showDateTime;
   lineText = (r: Row) => lineLabel(r.line);

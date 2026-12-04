@@ -8,7 +8,7 @@ import AppSwal from '../shared/swal-theme';
 import { AuthService } from '../services/auth.service';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
 import { formatDuration } from '../shared/format-duration';
-import { waitLabel } from '../shared/repair';
+import { symptomText, waitLabel } from '../shared/repair';
 import { Ref } from './repair-types';
 import { PartLineView, partsSummary } from '../shared/repair-parts';
 
@@ -17,6 +17,7 @@ interface QueueRow {
   code: string;
   status: string;
   impact: string;
+  detail?: string | null;
   priority: string;
   reportedAt: string;
   holdReason: string | null;
@@ -129,7 +130,7 @@ export class TechQueueComponent implements OnInit, OnDestroy {
   prio = (r: QueueRow) => priorityBadge(r.priority, r.impact === 'LINE_STOP');
   wait = (iso: string) => waitLabel(iso, this.now);
   timer = (iso: string) => formatDuration(this.now - Date.parse(iso));
-  symptom = (r: QueueRow) => r.symptomCode?.name || r.symptomOther || '—';
+  symptom = (r: QueueRow) => symptomText(r) || '—';
   team(r: QueueRow) {
     const me = this.auth.currentUser?.id;
     const names = [r.primaryTech, ...r.helpers].filter((u): u is Ref => !!u).map((u) => (u.id === me ? 'คุณ' : u.name.split(' ')[0]));

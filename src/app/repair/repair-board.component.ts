@@ -9,7 +9,7 @@ import AppSwal from '../shared/swal-theme';
 import { formatDuration } from '../shared/format-duration';
 import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
 import { roleLabel } from '../shared/roles';
-import { boardCardMeta } from '../shared/repair';
+import { boardCardMeta, symptomText } from '../shared/repair';
 import { PartLineView, partsSummary } from '../shared/repair-parts';
 import { Ref, RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
@@ -21,6 +21,7 @@ interface Card {
   code: string;
   status: string;
   impact: string;
+  detail?: string | null;
   priority: string;
   reportedAt: string;
   stoppedAt: string;
@@ -118,7 +119,7 @@ const COLUMNS = [
                         <span class="font-mono font-bold">{{ c.machine.code }}</span>
                         <span class="ml-auto font-mono text-[11px] whitespace-nowrap text-muted">{{ c.code }}</span>
                       </span>
-                      <span class="block truncate text-xs text-muted">{{ c.symptomCode?.name || c.symptomOther }} · {{ c.line.code }}</span>
+                      <span class="block truncate text-xs text-muted">{{ symptom(c) }} · {{ c.line.code }}</span>
                     </a>
                     @if (c.status === 'ON_HOLD' && c.holdReason) {
                       <p class="mt-1 truncate rounded-lg bg-hold-tint px-2 py-1 text-xs text-hold-ink" [title]="holdText(c)">{{ holdText(c) }}</p>
@@ -232,6 +233,7 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
   private sub?: Subscription;
 
   meta = (c: Card) => boardCardMeta(c, this.now);
+  symptom = symptomText;
   timer = (iso: string) => formatDuration(this.now - Date.parse(iso));
   hasPhoto = (id: number) => !!this.b?.photoIds?.includes(id);
   noDrop = () => false; // columns only give cards away; they never receive

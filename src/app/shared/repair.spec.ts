@@ -1,8 +1,9 @@
-import { ACTION_LABELS, IMPACTS, TEAM_ACTIONS, boardCardMeta, segmentStyle, segmentTotals, segmentWidths, timelineText, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, stepIndex, photoStageLabel, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
+import { doneFieldsOf, reportMissing, symptomText, ACTION_LABELS, IMPACTS, TEAM_ACTIONS, boardCardMeta, segmentStyle, segmentTotals, segmentWidths, timelineText, isOnJob, machineTile, waitLabel, componentPaths, helperChoices, memberRole, switchWarning, stepIndex, photoStageLabel, fitWithin, fromLocalInput, impactLabel, minutesLabel, showDateTime, toLocalInput } from './repair';
 
 describe('impacts / actions', () => {
-  it('3 impacts with Thai labels (spec §6.3)', () => {
-    expect(IMPACTS.map((i) => i.key)).toEqual(['LINE_STOP', 'ABNORMAL', 'QUALITY']);
+  it('3 impacts with Thai labels (spec §6.3) + Job modify (B30)', () => {
+    expect(IMPACTS.map((i) => i.key)).toEqual(['LINE_STOP', 'ABNORMAL', 'QUALITY', 'MODIFY']);
+    expect(impactLabel('MODIFY')).toBe('Job modify (ติดตั้ง/ดัดแปลง)');
     expect(impactLabel('LINE_STOP')).toBe('เครื่องหยุด (Line stop)');
     expect(impactLabel('X')).toBe('X');
   });
@@ -193,5 +194,50 @@ describe('photo viewer (stepIndex / photoStageLabel)', () => {
   it('stage label', () => {
     expect(photoStageLabel('DONE')).toBe('หลังซ่อม');
     expect(photoStageLabel('REPORT')).toBe('ตอนแจ้ง');
+  });
+});
+
+describe('symptomText (B30 — a Job modify shows its detail)', () => {
+  it('code name, then "อื่นๆ" text', () => {
+    expect(symptomText({ impact: 'LINE_STOP', symptomCode: { name: 'รั่ว' }, symptomOther: null })).toBe('รั่ว');
+    expect(symptomText({ impact: 'ABNORMAL', symptomCode: null, symptomOther: 'เสียงดัง' })).toBe('เสียงดัง');
+    expect(symptomText({ impact: 'ABNORMAL', symptomCode: null, symptomOther: null })).toBe('');
+  });
+  it('Job modify → "Job modify: detail" (detail may be missing in some lists)', () => {
+    expect(symptomText({ impact: 'MODIFY', symptomCode: null, symptomOther: null, detail: 'ติดตั้งพัดลม' })).toBe('Job modify: ติดตั้งพัดลม');
+    expect(symptomText({ impact: 'MODIFY', symptomCode: null, symptomOther: null })).toBe('Job modify');
+  });
+});
+
+describe('machineTile MODIFY (B30)', () => {
+  it('has its own label, not ผิดปกติ', () => {
+    expect(machineTile('MODIFY', false).label).toBe('Job modify');
+    expect(machineTile('MODIFY', true).label).toBe('Job modify · รออะไหล่');
+  });
+});
+
+describe('reportMissing (new request form — first missing field)', () => {
+  const ok = { hasMachine: true, impact: 'ABNORMAL', stoppedAt: '2026-12-04T01:00:00Z', hasSymptom: true, detail: '' };
+  it('repair: machine → impact → stop time → symptom', () => {
+    expect(reportMissing(ok)).toBe('');
+    expect(reportMissing({ ...ok, hasMachine: false })).toBe('กรุณาเลือกเครื่องจักร');
+    expect(reportMissing({ ...ok, impact: null })).toBe('กรุณาเลือกผลกระทบ');
+    expect(reportMissing({ ...ok, stoppedAt: null })).toContain('เวลาเครื่องหยุด');
+    expect(reportMissing({ ...ok, hasSymptom: false })).toBe('กรุณาเลือกอาการ หรือพิมพ์ในช่องอื่นๆ');
+  });
+  it('Job modify (B30): no stop time / symptom, the detail is required', () => {
+    const m = { hasMachine: true, impact: 'MODIFY', stoppedAt: null, hasSymptom: false, detail: ' ติดตั้งพัดลม ' };
+    expect(reportMissing(m)).toBe('');
+    expect(reportMissing({ ...m, detail: '   ' })).toBe('กรุณาระบุรายละเอียดงานที่ต้องการให้ทำ');
+  });
+});
+
+describe('doneFieldsOf (done form → API fields; -1 = "อื่นๆ")', () => {
+  const v = { actualComponentId: 9, causeCodeId: -1, causeOther: 'ฝุ่น', actionCodeId: 2, actionOther: 'ทิ้ง', prevention: 'ทำความสะอาด' };
+  it('repair: code OR other text per group', () => {
+    expect(doneFieldsOf(v, 'ABNORMAL')).toEqual({ actualComponentId: 9, causeCodeId: null, causeOther: 'ฝุ่น', actionCodeId: 2, actionOther: null, prevention: 'ทำความสะอาด' });
+  });
+  it('Job modify (B30): only component (optional) + "สิ่งที่ทำ" in actionOther', () => {
+    expect(doneFieldsOf({ ...v, actualComponentId: null, actionOther: 'ติดตั้งพัดลม' }, 'MODIFY')).toEqual({ actualComponentId: null, causeCodeId: null, causeOther: null, actionCodeId: null, actionOther: 'ติดตั้งพัดลม', prevention: '' });
   });
 });

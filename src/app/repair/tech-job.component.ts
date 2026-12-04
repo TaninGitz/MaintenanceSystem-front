@@ -68,7 +68,11 @@ const TIMER_ACTIONS = ['claim', 'start', 'resume', 'startWork', 'stopWork'];
                 <span class="ml-auto text-sm text-muted">{{ impact(r.impact) }}</span>
               }
             </div>
-            <p class="mt-2 text-sm">แจ้ง: {{ r.symptomCode?.name || r.symptomOther }}@if (r.detail) { · {{ r.detail }}}</p>
+            @if (r.impact === 'MODIFY') {
+              <p class="mt-2 text-sm whitespace-pre-line">งานที่ขอ: {{ r.detail }}</p>
+            } @else {
+              <p class="mt-2 text-sm">แจ้ง: {{ r.symptomCode?.name || r.symptomOther }}@if (r.detail) { · {{ r.detail }}}</p>
+            }
             <p class="text-xs text-muted">{{ when(r.reportedAt) }} โดย {{ r.reportedBy.name }}@if (r.reportedComponent) { · จุดที่แจ้ง {{ r.reportedComponent.name }}}</p>
             @if (r.status === 'ON_HOLD' && r.holdReason) {
               <p class="mt-2 rounded-xl bg-hold-tint px-3 py-1.5 text-sm text-hold-ink">กำลังรอ: {{ r.holdReason }}@if (r.waitingParts.length) {<span class="block">อะไหล่: {{ parts(r.waitingParts) }}</span>}</p>
@@ -79,8 +83,8 @@ const TIMER_ACTIONS = ['claim', 'start', 'resume', 'startWork', 'stopWork'];
 
           @if (r.allowedActions.includes('done')) {
             <section class="card animate-fade-up p-5" aria-label="บันทึกการซ่อม">
-              <h3 class="mb-3 text-lg font-bold">บันทึกการซ่อม</h3>
-              <app-repair-done-form [prefill]="r" [showCancel]="false" [wide]="true" [busy]="acts.busy" idPrefix="job-code-" submitLabel="ซ่อมเสร็จ" (submitted)="acts.submitDone('done', $event)">
+              <h3 class="mb-3 text-lg font-bold">{{ r.impact === 'MODIFY' ? 'บันทึกงาน' : 'บันทึกการซ่อม' }}</h3>
+              <app-repair-done-form [prefill]="r" [showCancel]="false" [wide]="true" [busy]="acts.busy" idPrefix="job-code-" [submitLabel]="r.impact === 'MODIFY' ? 'ทำเสร็จ' : 'ซ่อมเสร็จ'" (submitted)="acts.submitDone('done', $event)">
                 @if (r.allowedActions.includes('hold')) {
                   <button type="button" class="btn-ghost h-12 flex-1" (click)="acts.run('hold')">รออะไหล่</button>
                 }

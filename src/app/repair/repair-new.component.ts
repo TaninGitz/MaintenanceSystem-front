@@ -8,7 +8,7 @@ import AppSwal from '../shared/swal-theme';
 import { SearchableSelectComponent, SearchableOption } from '../shared/searchable-select/searchable-select.component';
 import { lineLabel } from '../shared/master-label';
 import { repairStatusBadge } from '../shared/status-badge';
-import { ComponentNode, IMPACTS, componentPaths, fromLocalInput, toLocalInput } from '../shared/repair';
+import { ComponentNode, IMPACTS, componentPaths, fromLocalInput, reportMissing, symptomText, toLocalInput } from '../shared/repair';
 import { MAX_PHOTOS, photosForm } from './photo-compress';
 import { parseHHmm } from '../shared/date-format';
 import { DateInputComponent } from '../shared/date-input/date-input.component';
@@ -66,7 +66,7 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
 
         <fieldset>
           <legend class="mb-1.5 text-sm font-semibold">ผลกระทบ <span class="text-danger">*</span></legend>
-          <div class="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3">
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
             @for (i of impacts; track i.key) {
               <label
                 class="flex cursor-pointer flex-col rounded-2xl border-2 px-4 py-3 transition"
@@ -80,6 +80,7 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
           </div>
         </fieldset>
 
+        @if (!isModify) {
         <div class="flex flex-col gap-1.5">
           <span class="text-sm font-semibold">เวลาเครื่องหยุด / เริ่มผิดปกติ <span class="text-danger">*</span> @if (maxBackHours) {<span class="font-normal text-muted">(ย้อนได้ไม่เกิน {{ maxBackHours }} ชม.)</span>}</span>
           <!-- DD/MMM/YYYY + 24-hour HH:mm whatever the device locale (user 2026-11-20) -->
@@ -97,9 +98,10 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
             />
           </div>
         </div>
+        }
 
         <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-semibold">จุดที่เสีย <span class="font-normal text-muted">(ไม่บังคับ — ไม่แน่ใจก็เว้นไว้)</span></span>
+          <span class="text-sm font-semibold">{{ isModify ? 'จุดที่ติดตั้ง' : 'จุดที่เสีย' }} <span class="font-normal text-muted">(ไม่บังคับ — ไม่แน่ใจก็เว้นไว้)</span></span>
           <select class="field" name="component" [(ngModel)]="componentId" (ngModelChange)="loadSymptoms()" [disabled]="!machine">
             <option [ngValue]="null">— ไม่ระบุ —</option>
             @for (c of components; track c.id) {
@@ -108,6 +110,7 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
           </select>
         </label>
 
+        @if (!isModify) {
         <div class="flex flex-col gap-1.5">
           <label class="text-sm font-semibold" for="symptom">อาการ <span class="text-danger">*</span></label>
           <select id="symptom" class="field" name="symptom" [(ngModel)]="symptomId">
@@ -121,10 +124,11 @@ const OTHER = -1; // "อื่นๆ" in the symptom select
             <input class="field" name="symptomOther" maxlength="200" placeholder="อธิบายอาการสั้นๆ" [(ngModel)]="symptomOther" />
           }
         </div>
+        }
 
         <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-semibold">รายละเอียด</span>
-          <textarea class="field min-h-[90px] py-3" name="detail" maxlength="1000" [(ngModel)]="detail"></textarea>
+          <span class="text-sm font-semibold">{{ isModify ? 'รายละเอียดงาน' : 'รายละเอียด' }} @if (isModify) {<span class="text-danger">*</span>}</span>
+          <textarea class="field min-h-[90px] py-3" name="detail" maxlength="1000" [placeholder]="isModify ? 'ต้องการติดตั้ง/ดัดแปลงอะไร ที่ตรงไหน เช่น ติดตั้งพัดลมเป่าชิ้นงานที่ทางออกแม่พิมพ์' : ''" [(ngModel)]="detail"></textarea>
         </label>
 
         <div class="flex flex-col gap-1.5">
@@ -190,6 +194,9 @@ export class RepairNewComponent implements OnInit {
   }
   get timeOk() {
     return !!parseHHmm(this.stoppedTime);
+  }
+  get isModify() {
+    return this.impact === 'MODIFY'; // B30 Job modify — not a Breakdown, no stop time / symptom
   }
   get lineText() {
     return lineLabel(this.machine?.line);
@@ -261,7 +268,8 @@ export class RepairNewComponent implements OnInit {
   async submit(confirmDuplicate = false) {
     const time = parseHHmm(this.stoppedTime);
     const stoppedAt = this.stoppedDate && time ? fromLocalInput(`${this.stoppedDate}T${time}`) : null;
-    const missing = !this.machine ? 'กรุณาเลือกเครื่องจักร' : !this.impact ? 'กรุณาเลือกผลกระทบ' : !stoppedAt ? 'กรุณาระบุวันที่ (DD/MMM/YYYY) และเวลาเครื่องหยุด (HH:mm แบบ 24 ชม.)' : this.symptomId == null || (this.symptomId === OTHER && !this.symptomOther.trim()) ? 'กรุณาเลือกอาการ หรือพิมพ์ในช่องอื่นๆ' : '';
+    const hasSymptom = this.symptomId != null && (this.symptomId !== OTHER || !!this.symptomOther.trim());
+    const missing = reportMissing({ hasMachine: !!this.machine, impact: this.impact, stoppedAt, hasSymptom, detail: this.detail });
     if (missing) {
       AppSwal.fire({ title: missing, icon: 'warning' });
       return;
@@ -269,9 +277,9 @@ export class RepairNewComponent implements OnInit {
     const body = {
       machineId: this.machine!.id,
       impact: this.impact,
-      stoppedAt,
-      symptomCodeId: this.symptomId === OTHER ? null : this.symptomId,
-      symptomOther: this.symptomId === OTHER ? this.symptomOther : null,
+      stoppedAt: this.isModify ? null : stoppedAt,
+      symptomCodeId: this.isModify || this.symptomId === OTHER ? null : this.symptomId,
+      symptomOther: !this.isModify && this.symptomId === OTHER ? this.symptomOther : null,
       reportedComponentId: this.componentId,
       detail: this.detail,
       confirmDuplicate,
@@ -318,7 +326,7 @@ export class RepairNewComponent implements OnInit {
     return (
       '<ul style="text-align:left;margin-top:.5rem">' +
       open
-        .map((o) => `<li><a href="app/repairs/${o.id}" target="_blank" style="font-weight:600">${esc(o.code)}</a> · ${esc(repairStatusBadge(o.status).label)} · ${esc(o.symptomCode?.name || o.symptomOther || '')}</li>`)
+        .map((o) => `<li><a href="app/repairs/${o.id}" target="_blank" style="font-weight:600">${esc(o.code)}</a> · ${esc(repairStatusBadge(o.status).label)} · ${esc(symptomText(o))}</li>`)
         .join('') +
       '</ul>'
     );

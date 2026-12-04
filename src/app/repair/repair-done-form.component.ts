@@ -3,14 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import config from '../../config';
 import AppSwal from '../shared/swal-theme';
-import { ComponentNode, componentPaths } from '../shared/repair';
+import { ComponentNode, componentPaths, doneFieldsOf } from '../shared/repair';
 import { MAX_PHOTOS } from './photo-compress';
 import { Code, DoneFields, RepairDetail } from './repair-types';
 import { PartLinesComponent } from './part-lines.component';
 import { PartRow, rowsFromPrefill, rowsToBody } from '../shared/repair-parts';
 
 const OTHER = -1;
-type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCodeId' | 'causeOther' | 'actionCodeId' | 'actionOther' | 'prevention' | 'parts'>;
+type Prefill = Pick<RepairDetail, 'impact' | 'machineId' | 'actualComponentId' | 'causeCodeId' | 'causeOther' | 'actionCodeId' | 'actionOther' | 'prevention' | 'parts'>;
 
 // บันทึกการซ่อม (spec §6.4) — used in the detail page's modal (done / editDone) and inline on
 // the technician job page (B8a). Loads the machine's components and the cause / action codes
@@ -22,18 +22,29 @@ type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCode
   template: `
     <form class="space-y-3" (ngSubmit)="submit()">
       <label class="flex flex-col gap-1.5">
-        <span class="text-sm font-semibold">จุดเสียจริง <span class="text-danger">*</span></span>
+        @if (isModify) {
+          <span class="text-sm font-semibold">จุดที่ติดตั้ง <span class="font-normal text-muted">(ไม่บังคับ)</span></span>
+        } @else {
+          <span class="text-sm font-semibold">จุดเสียจริง <span class="text-danger">*</span></span>
+        }
         <select class="field" name="actual" [(ngModel)]="v.actualComponentId" (ngModelChange)="loadCodes()">
-          <option [ngValue]="null" disabled>— เลือก Component —</option>
+          <option [ngValue]="null" [disabled]="!isModify">{{ isModify ? '— ไม่ระบุ —' : '— เลือก Component —' }}</option>
           @for (c of components; track c.id) {
             <option [ngValue]="c.id">{{ c.label }}</option>
           }
         </select>
-        @if (loaded && !components.length) {
+        @if (loaded && !components.length && !isModify) {
           <span class="text-xs text-danger">เครื่องนี้ยังไม่มี Component — ให้ Supervisor เพิ่มที่ Master data ก่อน</span>
         }
       </label>
-      @for (g of groups; track g.key) {
+      @if (isModify) {
+        <!-- B30 Job modify: no cause / action codes — just what was done (API: actionOther) -->
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">สิ่งที่ทำ <span class="text-danger">*</span></span>
+          <textarea class="field min-h-[70px] py-3" name="modifyDone" maxlength="200" placeholder="เช่น ติดตั้งพัดลมเป่าชิ้นงาน 2 ตัว เดินสายไฟใหม่" [(ngModel)]="v.actionOther"></textarea>
+        </label>
+      }
+      @for (g of isModify ? [] : groups; track g.key) {
         <div class="flex flex-col gap-1.5">
           <label class="text-sm font-semibold" [attr.for]="idPrefix + g.key">{{ g.label }} <span class="text-danger">*</span></label>
           <select class="field" [id]="idPrefix + g.key" [name]="g.key" [(ngModel)]="v[g.codeKey]">
@@ -49,13 +60,15 @@ type Prefill = Pick<RepairDetail, 'machineId' | 'actualComponentId' | 'causeCode
         </div>
       }
       <app-part-lines [rows]="partRows" [componentTypeId]="actualTypeId" [known]="knownParts" label="อะไหล่ที่ใช้" />
+      @if (!isModify) {
       <label class="flex flex-col gap-1.5">
         <span class="text-sm font-semibold">มาตรการป้องกันการเกิดซ้ำ</span>
         <textarea class="field min-h-[70px] py-3" name="prevention" maxlength="1000" [(ngModel)]="v.prevention"></textarea>
       </label>
+      }
       @if (withPhotos) {
         <label class="flex flex-col gap-1.5">
-          <span class="text-sm font-semibold">รูปหลังซ่อม <span class="font-normal text-muted">(ไม่เกิน {{ maxPhotos }} รูป)</span></span>
+          <span class="text-sm font-semibold">{{ isModify ? 'รูปหลังทำ' : 'รูปหลังซ่อม' }} <span class="font-normal text-muted">(ไม่เกิน {{ maxPhotos }} รูป)</span></span>
           <input type="file" class="text-sm" accept="image/*" multiple (change)="pickPhotos($event)" />
         </label>
       }
@@ -119,12 +132,17 @@ export class RepairDoneFormComponent implements OnInit {
     });
   }
 
+  get isModify() {
+    return this.prefill.impact === 'MODIFY'; // B30 Job modify
+  }
+
   get actualTypeId() {
     return this.components.find((c) => c.id === this.v.actualComponentId)?.componentTypeId ?? null;
   }
 
   // cause / action dropdowns follow the actual component's type (B4c pickOptions)
   loadCodes() {
+    if (this.isModify) return; // B30 — no cause / action codes
     const typeId = this.components.find((c) => c.id === this.v.actualComponentId)?.componentTypeId;
     for (const g of this.groups) {
       const params: Record<string, string> = { pick: '1', group: g.key };
@@ -144,16 +162,7 @@ export class RepairDoneFormComponent implements OnInit {
   }
 
   submit() {
-    const v = this.v;
-    const fields: DoneFields = {
-      actualComponentId: v.actualComponentId,
-      causeCodeId: v.causeCodeId === OTHER ? null : v.causeCodeId,
-      causeOther: v.causeCodeId === OTHER ? v.causeOther : null,
-      actionCodeId: v.actionCodeId === OTHER ? null : v.actionCodeId,
-      actionOther: v.actionCodeId === OTHER ? v.actionOther : null,
-      prevention: v.prevention,
-      parts: rowsToBody(this.partRows),
-    };
+    const fields: DoneFields = { ...doneFieldsOf(this.v, this.prefill.impact), parts: rowsToBody(this.partRows) };
     this.submitted.emit({ fields, photos: this.withPhotos ? this.photos : [] });
   }
 }

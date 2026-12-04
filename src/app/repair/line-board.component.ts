@@ -9,7 +9,7 @@ import AppSwal from '../shared/swal-theme';
 import { AuthService } from '../services/auth.service';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
 import { formatDuration } from '../shared/format-duration';
-import { machineTile, showDateTime } from '../shared/repair';
+import { machineTile, showDateTime, symptomText } from '../shared/repair';
 import { Ref } from './repair-types';
 
 interface LineRef { id: number; code: string; name: string }
@@ -19,6 +19,7 @@ interface Row {
   code: string;
   status: string;
   impact: string;
+  detail?: string | null;
   priority: string;
   reportedAt: string;
   lastDoneAt: string | null;
@@ -118,7 +119,7 @@ const LINE_KEY = 'lineBoard.lineId'; // per-device: a line tablet stays on its l
                 <span class="badge shrink-0" [class]="r.impact === 'LINE_STOP' ? 'bg-danger text-white' : prio(r).cls">{{ r.impact === 'LINE_STOP' ? 'หยุด' : prio(r).label }}</span>
                 <span class="min-w-0 flex-1">
                   <span class="block font-mono text-sm font-bold">{{ r.machine.code }}</span>
-                  <span class="block truncate text-xs text-muted">{{ r.symptomCode?.name || r.symptomOther }} · แจ้ง {{ hhmm(r.reportedAt) }}</span>
+                  <span class="block truncate text-xs text-muted">{{ symptom(r) }} · แจ้ง {{ hhmm(r.reportedAt) }}</span>
                 </span>
                 <span class="badge shrink-0" [class]="badge(r.status).cls">{{ badge(r.status).label }}</span>
               </a>
@@ -164,6 +165,7 @@ export class LineBoardComponent implements OnInit, OnDestroy {
   }
   tile = (m: Tile) => machineTile(m.status, m.onHold);
   badge = repairStatusBadge;
+  symptom = symptomText;
   prio = (r: Row) => priorityBadge(r.priority, r.impact === 'LINE_STOP');
   timer = (iso: string) => formatDuration(this.now - Date.parse(iso));
   hhmm = (iso: string | null) => (iso ? showDateTime(iso).slice(-5) : '—');

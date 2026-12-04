@@ -34,7 +34,7 @@ export const PARETO_GROUPS: { key: ParetoGroup; label: string }[] = [
   { key: 'CAUSE', label: 'สาเหตุ' },
   { key: 'ACTION', label: 'การแก้ไข' },
 ];
-const IMPACT_KEYS = ['LINE_STOP', 'ABNORMAL', 'QUALITY'];
+const IMPACT_KEYS = ['LINE_STOP', 'ABNORMAL', 'QUALITY', 'MODIFY'];
 
 const BKK_MS = 7 * 3600 * 1000;
 const iso = (d: Date) => d.toISOString().slice(0, 10);

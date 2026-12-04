@@ -50,24 +50,33 @@ import { RepairDetail } from './repair-types';
               <div><dt>เครื่องจักร</dt><dd><b class="font-mono">{{ r.machine.code }}</b> · {{ r.machine.name }}</dd></div>
               <div><dt>ไลน์ / แผนกที่แจ้ง</dt><dd>{{ lineText }} · {{ deptText }}</dd></div>
               <div><dt>ผลกระทบ</dt><dd>{{ impact(r.impact) }}</dd></div>
-              <div><dt>อาการ</dt><dd>{{ r.symptomCode?.name || r.symptomOther }}</dd></div>
-              <div><dt>เวลาเครื่องหยุด</dt><dd>{{ when(r.stoppedAt) }}</dd></div>
+              @if (r.impact === 'MODIFY') {
+                <div><dt>Breakdown</dt><dd>ไม่คิด (Job modify)</dd></div>
+              } @else {
+                <div><dt>อาการ</dt><dd>{{ r.symptomCode?.name || r.symptomOther }}</dd></div>
+                <div><dt>เวลาเครื่องหยุด</dt><dd>{{ when(r.stoppedAt) }}</dd></div>
+              }
               <div><dt>แจ้งเมื่อ / ผู้แจ้ง</dt><dd>{{ when(r.reportedAt) }} · {{ r.reportedBy.name }}</dd></div>
-              <div><dt>จุดที่เสียที่แจ้ง</dt><dd>{{ r.reportedComponent?.name || '—' }}</dd></div>
+              <div><dt>{{ r.impact === 'MODIFY' ? 'จุดที่ติดตั้ง' : 'จุดที่เสียที่แจ้ง' }}</dt><dd>{{ r.reportedComponent?.name || '—' }}</dd></div>
               <div><dt>ช่างหลัก</dt><dd>{{ r.primaryTech?.name || '—' }}</dd></div>
               @if (r.detail) {
-                <div class="col-span-2"><dt>รายละเอียด</dt><dd class="whitespace-pre-line">{{ r.detail }}</dd></div>
+                <div class="col-span-2"><dt>{{ r.impact === 'MODIFY' ? 'รายละเอียดงาน' : 'รายละเอียด' }}</dt><dd class="whitespace-pre-line">{{ r.detail }}</dd></div>
               }
             </dl>
           </section>
 
-          @if (r.actualComponent || r.causeCode || r.causeOther) {
+          @if (r.actualComponent || r.causeCode || r.causeOther || r.actionOther) {
             <section>
-              <h2 class="sec">ผลการซ่อม</h2>
+              <h2 class="sec">{{ r.impact === 'MODIFY' ? 'ผลการทำงาน' : 'ผลการซ่อม' }}</h2>
               <dl class="grid grid-cols-2 gap-x-6 gap-y-1.5">
-                <div><dt>จุดเสียจริง</dt><dd>{{ r.actualComponent?.name || '—' }}</dd></div>
-                <div><dt>สาเหตุ</dt><dd>{{ r.causeCode?.name || r.causeOther || '—' }}</dd></div>
-                <div><dt>การแก้ไข</dt><dd>{{ r.actionCode?.name || r.actionOther || '—' }}</dd></div>
+                @if (r.impact === 'MODIFY') {
+                  <div><dt>จุดที่ติดตั้ง</dt><dd>{{ r.actualComponent?.name || '—' }}</dd></div>
+                  <div class="col-span-2"><dt>สิ่งที่ทำ</dt><dd class="whitespace-pre-line">{{ r.actionOther || '—' }}</dd></div>
+                } @else {
+                  <div><dt>จุดเสียจริง</dt><dd>{{ r.actualComponent?.name || '—' }}</dd></div>
+                  <div><dt>สาเหตุ</dt><dd>{{ r.causeCode?.name || r.causeOther || '—' }}</dd></div>
+                  <div><dt>การแก้ไข</dt><dd>{{ r.actionCode?.name || r.actionOther || '—' }}</dd></div>
+                }
                 <div><dt>ซ่อมเสร็จล่าสุด</dt><dd>{{ when(r.lastDoneAt) }}</dd></div>
                 @if (r.prevention) {
                   <div class="col-span-2"><dt>มาตรการป้องกัน</dt><dd class="whitespace-pre-line">{{ r.prevention }}</dd></div>

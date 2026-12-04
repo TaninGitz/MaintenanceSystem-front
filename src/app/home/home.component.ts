@@ -7,7 +7,7 @@ import { roleLabel } from '../shared/roles';
 import { IconComponent } from '../shared/icon/icon.component';
 import { visibleNavLinks } from '../shared/nav-links';
 import { priorityBadge, repairStatusBadge } from '../shared/status-badge';
-import { showDateTime } from '../shared/repair';
+import { showDateTime, symptomText } from '../shared/repair';
 import { HOME_TILES, MY_OPEN, homeShortcuts, listParams, listQuery } from '../shared/home';
 
 interface Row {
@@ -15,6 +15,7 @@ interface Row {
   code: string;
   status: string;
   impact: string;
+  detail?: string | null;
   priority: string;
   reportedAt: string;
   symptomOther: string | null;
@@ -80,7 +81,7 @@ interface ListResult {
               <span class="font-mono font-semibold text-primary">{{ r.code }}</span>
               <span class="badge ml-1.5" [class]="prio(r).cls">{{ prio(r).label }}</span>
               <span class="block truncate">
-                <span class="font-mono font-semibold">{{ r.machine.code }}</span> · {{ r.symptomCode?.name || r.symptomOther || r.machine.name }}
+                <span class="font-mono font-semibold">{{ r.machine.code }}</span> · {{ symptom(r) || r.machine.name }}
               </span>
             </span>
             <span class="flex shrink-0 flex-col items-end gap-1">
@@ -116,6 +117,7 @@ export class HomeComponent implements OnInit {
 
   query = listQuery;
   status = (r: Row) => repairStatusBadge(r.status);
+  symptom = symptomText;
   prio = (r: Row) => priorityBadge(r.priority, r.impact === 'LINE_STOP');
   when = showDateTime;
 

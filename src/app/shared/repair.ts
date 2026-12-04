@@ -8,10 +8,48 @@ export const IMPACTS = [
   { key: 'LINE_STOP', label: 'เครื่องหยุด (Line stop)', hint: 'ไลน์หยุดผลิต — นับเป็น Downtime' },
   { key: 'ABNORMAL', label: 'เดินได้แต่ผิดปกติ', hint: 'ยังผลิตได้' },
   { key: 'QUALITY', label: 'กระทบคุณภาพ', hint: 'ชิ้นงานเสีย / ไม่ได้สเปก' },
+  { key: 'MODIFY', label: 'Job modify (ติดตั้ง/ดัดแปลง)', hint: 'ให้ MM ติดตั้งอุปกรณ์เสริม — ไม่คิด Breakdown' },
 ] as const;
 
 export function impactLabel(key: string): string {
   return IMPACTS.find((i) => i.key === key)?.label ?? key;
+}
+
+// New request form: the first missing field's message ('' = ready). The API checks again
+// (utils/repairFlow.validateReport). A Job modify (B30) has no stop time / symptom but needs the detail.
+export function reportMissing(f: { hasMachine: boolean; impact: string | null; stoppedAt: string | null; hasSymptom: boolean; detail: string }): string {
+  if (!f.hasMachine) return 'กรุณาเลือกเครื่องจักร';
+  if (!f.impact) return 'กรุณาเลือกผลกระทบ';
+  if (f.impact === 'MODIFY') return f.detail.trim() ? '' : 'กรุณาระบุรายละเอียดงานที่ต้องการให้ทำ';
+  if (!f.stoppedAt) return 'กรุณาระบุวันที่ (DD/MMM/YYYY) และเวลาเครื่องหยุด (HH:mm แบบ 24 ชม.)';
+  if (!f.hasSymptom) return 'กรุณาเลือกอาการ หรือพิมพ์ในช่องอื่นๆ';
+  return '';
+}
+
+// Done form values → API fields (utils/repairFlow.validateDone). -1 = "อื่นๆ" (typed text).
+// A Job modify (B30) sends only the component (optional) and "สิ่งที่ทำ" (kept in actionOther).
+export function doneFieldsOf(
+  v: { actualComponentId: number | null; causeCodeId: number | null; causeOther: string; actionCodeId: number | null; actionOther: string; prevention: string },
+  impact: string,
+) {
+  if (impact === 'MODIFY') return { actualComponentId: v.actualComponentId, causeCodeId: null, causeOther: null, actionCodeId: null, actionOther: v.actionOther, prevention: '' };
+  const other = -1;
+  return {
+    actualComponentId: v.actualComponentId,
+    causeCodeId: v.causeCodeId === other ? null : v.causeCodeId,
+    causeOther: v.causeCodeId === other ? v.causeOther : null,
+    actionCodeId: v.actionCodeId === other ? null : v.actionCodeId,
+    actionOther: v.actionCodeId === other ? v.actionOther : null,
+    prevention: v.prevention,
+  };
+}
+
+// What the request is about, for lists / cards: the symptom, or for a Job modify (B30, no symptom)
+// its detail.
+export function symptomText(r: { impact: string; symptomCode?: { name: string } | null; symptomOther?: string | null; detail?: string | null }): string {
+  if (r.symptomCode?.name || r.symptomOther) return r.symptomCode?.name || r.symptomOther || '';
+  if (r.impact !== 'MODIFY') return '';
+  return r.detail ? `Job modify: ${r.detail}` : 'Job modify';
 }
 
 export const PRIORITY_OPTIONS = [
@@ -165,6 +203,7 @@ export function boardCardMeta(
 const TILE: Record<string, { label: string; cls: string }> = {
   STOPPED: { label: 'หยุด', cls: 'bg-danger text-white' },
   ABNORMAL: { label: 'ผิดปกติ', cls: 'bg-warn-tint text-warn-ink' },
+  MODIFY: { label: 'Job modify', cls: 'bg-soft text-ink' }, // B30 — installing accessories, machine is fine
   WAIT_CONFIRM: { label: 'รอยืนยัน', cls: 'bg-primary-tint text-primary' },
   RUNNING: { label: 'เดินปกติ', cls: 'bg-success-tint text-success-ink' },
 };
