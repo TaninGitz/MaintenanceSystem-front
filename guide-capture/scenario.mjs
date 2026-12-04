@@ -203,3 +203,12 @@ if (APPLY || admin) {
 const UNKNOWN_CARD = '7700000999';
 console.log(`+ แตะบัตรที่ยังไม่ลงทะเบียน ${UNKNOWN_CARD} (ทุกครั้งที่รัน --apply เพิ่ม 1 แถว)`);
 if (APPLY) await fetch(API + '/api/auth/card-login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cardNo: UNKNOWN_CARD }) });
+
+// d. B32: one machine already deactivated with a reason → master-machine-4/5 (list row + history)
+const OFF_MACHINE = 'M-WP-01';
+const offRow = (await get('admin', '/api/machine/list?includeInactive=1&q=' + OFF_MACHINE)).results.find((m) => m.code === OFF_MACHINE) ?? fail(`ไม่พบเครื่อง ${OFF_MACHINE}`);
+if (offRow.status === 'inactive') console.log(`· ${OFF_MACHINE}: ปิดใช้งานอยู่แล้ว ข้าม`);
+else {
+  console.log(`+ ${OFF_MACHINE}: ปิดใช้งาน (ชำรุด รอซ่อมใหญ่)`);
+  if (APPLY) await call('admin', 'PUT', '/api/machine/status', { id: offRow.id, active: false, reasonCode: 'MAJOR_REPAIR', reasonText: 'มอเตอร์ไหม้ ส่งซ่อมภายนอก' });
+}

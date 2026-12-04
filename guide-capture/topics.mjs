@@ -75,6 +75,8 @@ const masterTab = async (page, tab) => {
 };
 const tabBar = (page) => page.locator('main nav[aria-label="หมวด Master data"]');
 const card = (page, n = 0) => page.locator('main section.card').nth(n);
+// a machine row in the master list (B32) — by its code
+const machineRow = (page, code) => page.locator('main div.rounded-2xl', { has: page.locator('span.font-mono', { hasText: code }) }).first();
 const row = (page, text) => page.locator('main tr', { hasText: text }).first();
 const pageTitle = (page) => page.locator('main h2').first();
 
@@ -668,7 +670,7 @@ export const TOPICS = [
     title: 'เครื่องจักร / Component / พิมพ์ QR',
     permission: 'master.manage',
     routes: ['/app/master'],
-    note: 'เครื่องที่เลิกใช้ ให้กด "ปิดใช้งาน" — ลบไม่ได้เพราะมีประวัติใบแจ้งซ่อมผูกอยู่',
+    note: 'เครื่องที่เลิกใช้ ให้กด "ปิดใช้งาน" แล้วเลือกเหตุผล — ลบไม่ได้เพราะมีประวัติใบแจ้งซ่อมผูกอยู่',
     steps: [
       {
         image: 'master-machine-1',
@@ -708,6 +710,63 @@ export const TOPICS = [
           [(page) => modalPanel(page, 'เพิ่มเครื่องจักร').locator('select').last(), 'ไลน์ที่เครื่องตั้งอยู่'],
           [(page) => modalPanel(page, 'เพิ่มเครื่องจักร').locator('button[type=submit]'), 'กด "บันทึก"'],
         ],
+      },
+      // B32 — deactivate needs a reason (opened on an active machine, NOT submitted)
+      {
+        image: 'master-machine-3',
+        alt: 'หน้าต่างปิดใช้งานเครื่องจักร เลือกเหตุผล',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'machines');
+          await page.fill('main input[aria-label="ค้นหาเครื่องจักร"]', 'MC-A5');
+          await machineRow(page, 'MC-A5').getByRole('button', { name: 'ปิดใช้งาน' }).click();
+          const m = modalPanel(page, 'ปิดใช้งาน');
+          await m.waitFor();
+          await m.getByText('ชำรุด รอซ่อมใหญ่', { exact: true }).click();
+          await m.locator('textarea').fill('มอเตอร์ไหม้ ส่งซ่อมภายนอก');
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'ปิดใช้งาน')],
+        marks: [
+          [(page) => modalPanel(page, 'ปิดใช้งาน').locator('fieldset'), 'เลือกเหตุผลที่ปิดใช้งาน (ต้องเลือก 1 ข้อ)'],
+          [(page) => modalPanel(page, 'ปิดใช้งาน').locator('textarea'), 'รายละเอียดเพิ่มเติม — ถ้าเลือก "อื่นๆ" ต้องกรอก'],
+          [(page) => modalPanel(page, 'ปิดใช้งาน').locator('button[type=submit]'), 'กด "ปิดใช้งาน" — เครื่องจะไม่แสดงให้เลือกตอนแจ้งซ่อม แต่ประวัติงานซ่อมยังอยู่ครบ'],
+        ],
+      },
+      {
+        image: 'master-machine-4',
+        alt: 'เครื่องที่ปิดใช้งานแสดงเหตุผลในรายการ',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'machines');
+          await page.locator('main label', { hasText: 'แสดงที่ปิดใช้งาน' }).click();
+          await page.fill('main input[aria-label="ค้นหาเครื่องจักร"]', 'M-WP');
+          await page.locator('main [aria-label^="เหตุผลปิดใช้งาน"]').first().waitFor();
+        },
+        shoot: (page) => [card(page, 0)],
+        marks: [
+          [(page) => page.locator('main label', { hasText: 'แสดงที่ปิดใช้งาน' }), 'ติ๊ก "แสดงที่ปิดใช้งาน" เพื่อดูเครื่องที่ปิดไว้'],
+          [(page) => page.locator('main [aria-label^="เหตุผลปิดใช้งาน"]').first(), 'วันที่ปิดและเหตุผล — กด "แก้เหตุผล" เพื่อแก้หรือเติมเหตุผลภายหลัง'],
+          [(page) => machineRow(page, 'M-WP-01').getByRole('button', { name: 'เปิดใช้งาน' }), 'กด "เปิดใช้งาน" เมื่อนำเครื่องกลับมาใช้'],
+        ],
+      },
+      {
+        image: 'master-machine-5',
+        alt: 'ประวัติเปิดปิดใช้งานในหน้าต่างแก้ไขเครื่องจักร',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'machines');
+          await page.locator('main label', { hasText: 'แสดงที่ปิดใช้งาน' }).click();
+          await page.fill('main input[aria-label="ค้นหาเครื่องจักร"]', 'M-WP');
+          await machineRow(page, 'M-WP-01').getByRole('button', { name: 'แก้ไข' }).click();
+          await page.locator('[aria-label="ประวัติเปิด/ปิดใช้งาน"]').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'แก้ไขเครื่องจักร')],
+        marks: [[(page) => page.locator('[aria-label="ประวัติเปิด/ปิดใช้งาน"]'), 'ประวัติการเปิด/ปิดใช้งานทุกครั้ง พร้อมเหตุผล วันเวลา และผู้ทำ']],
       },
     ],
   },
