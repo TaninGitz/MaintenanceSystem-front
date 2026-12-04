@@ -1,7 +1,8 @@
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { safeReturnUrl } from '../shared/return-url';
 import AppSwal from '../shared/swal-theme';
 
 @Component({
@@ -32,13 +33,15 @@ export class ChangePasswordComponent {
   oldPassword = '';
   newPassword = '';
 
-  constructor(private auth: AuthService, private router: Router) {}
+  constructor(private auth: AuthService, private router: Router, private route: ActivatedRoute) {}
 
   submit() {
     this.auth.changePassword(this.oldPassword, this.newPassword).subscribe({
       next: () => {
+        // B28: back to the page the guard sent us from (e.g. a scanned machine QR), else /app
+        const back = safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));
         AppSwal.fire({ title: 'เปลี่ยนรหัสผ่านแล้ว', icon: 'success', timer: 1500, showConfirmButton: false }).then(() =>
-          this.router.navigate(['/app'])
+          this.router.navigateByUrl(back)
         );
       },
       error: (err) => AppSwal.fire({ title: 'ไม่สำเร็จ', text: err.error?.message || 'เปลี่ยนรหัสผ่านไม่สำเร็จ', icon: 'error' }),
