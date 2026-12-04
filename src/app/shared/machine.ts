@@ -39,3 +39,37 @@ export function modelOptions(active: ModelRef[], current: ModelRef | null): { id
   if (current && !active.some((m) => m.id === current.id)) opts.unshift({ id: current.id, label: `${current.name} (ปิดใช้งาน)` });
   return opts;
 }
+
+// B32 (user 2026-12-04) เหตุผลปิดใช้งาน — same codes/labels as API utils/machineStatus (the API validates).
+export const DEACTIVATE_REASONS: { code: string; label: string }[] = [
+  { code: 'RETIRED', label: 'ปลดระวาง / ขาย / ทิ้ง' },
+  { code: 'MAJOR_REPAIR', label: 'ชำรุด รอซ่อมใหญ่' },
+  { code: 'RELOCATED', label: 'ย้ายออก / โอนไปที่อื่น' },
+  { code: 'IDLE', label: 'หยุดใช้ชั่วคราว' },
+  { code: 'OTHER', label: 'อื่นๆ' },
+];
+export const REASON_TEXT_MAX = 200;
+
+export function deactivateReasonLabel(code: string | null | undefined): string {
+  return DEACTIVATE_REASONS.find((r) => r.code === code)?.label ?? '';
+}
+
+export interface InactiveReason {
+  reasonCode: string | null;
+  reasonText: string | null;
+}
+
+/** "หมวด · รายละเอียด"; no row (deactivated before B32) → "ไม่ระบุเหตุผล". */
+export function inactiveReasonText(r: InactiveReason | null | undefined): string {
+  if (!r) return 'ไม่ระบุเหตุผล';
+  return [deactivateReasonLabel(r.reasonCode), r.reasonText].filter(Boolean).join(' · ') || 'ไม่ระบุเหตุผล';
+}
+
+/** Message for what's missing in the deactivate form, or null when it can be sent. */
+export function deactivateReasonMissing(code: string, text: string): string | null {
+  if (!code) return 'กรุณาเลือกเหตุผลที่ปิดใช้งาน';
+  const t = text.trim();
+  if (t.length > REASON_TEXT_MAX) return `รายละเอียดยาวเกิน ${REASON_TEXT_MAX} ตัวอักษร`;
+  if (code === 'OTHER' && !t) return 'เลือก "อื่นๆ" ต้องใส่รายละเอียด';
+  return null;
+}

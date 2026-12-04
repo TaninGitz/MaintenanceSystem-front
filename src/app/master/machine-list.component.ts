@@ -6,8 +6,9 @@ import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import { departmentLabel, lineLabel, MasterRef } from '../shared/master-label';
-import { ModelRef, groupByLine, modelOptions } from '../shared/machine';
-import AppSwal, { DangerSwal } from '../shared/swal-theme';
+import { DEACTIVATE_REASONS, InactiveReason, ModelRef, REASON_TEXT_MAX, deactivateReasonLabel, deactivateReasonMissing, groupByLine, inactiveReasonText, modelOptions } from '../shared/machine';
+import { showDateTime } from '../shared/repair';
+import AppSwal from '../shared/swal-theme';
 import { ComponentTreeComponent } from './component-tree.component';
 
 interface LineOpt extends MasterRef {
@@ -24,6 +25,14 @@ interface Machine {
   updatedAt: string;
   line: LineOpt;
   componentCount: number; // active components
+  inactive?: Reason | null; // B32 why it's off now (list ?includeInactive=1); null = no reason recorded
+}
+// B32 a machine_status_logs row
+interface Reason extends InactiveReason {
+  id: number;
+  action?: 'DEACTIVATE' | 'ACTIVATE';
+  createdAt: string;
+  actor: { id: number; name: string } | null;
 }
 interface Form {
   id: number; // 0 = create
@@ -90,6 +99,17 @@ interface Form {
             <span class="flex min-w-0 flex-col">
               <span class="font-mono font-semibold" [class.text-primary]="m.id === activeId">{{ m.code }}</span>
               <span class="truncate text-sm text-muted">{{ m.name }}{{ m.model ? ' · ' + m.model.name : '' }} · {{ m.componentCount }} components</span>
+              @if (m.status !== 'use') {
+                <span class="text-xs text-ink" [attr.aria-label]="'เหตุผลปิดใช้งาน ' + m.code">
+                  @if (m.inactive) {
+                    <span class="text-muted">ปิด {{ dmy(m.inactive.createdAt) }} ·</span>
+                  }
+                  {{ reasonLine(m.inactive) }}
+                  @if (canEdit) {
+                    <button class="ml-1 cursor-pointer font-semibold text-primary hover:underline" (click)="openReason(m, 'edit'); $event.stopPropagation()">แก้เหตุผล</button>
+                  }
+                </span>
+              }
             </span>
             @if (m.status !== 'use') {
               <span class="badge bg-neutral-tint text-neutral-ink">ปิดใช้งาน</span>
@@ -153,6 +173,64 @@ interface Form {
           <button type="submit" class="btn-primary">บันทึก</button>
         </div>
       </form>
+      @if (form.id && history.length) {
+        <section class="mt-5 border-t border-line pt-4" aria-label="ประวัติเปิด/ปิดใช้งาน">
+          <h4 class="mb-2 text-sm font-semibold">ประวัติเปิด/ปิดใช้งาน</h4>
+          <ol class="space-y-2 text-sm">
+            @for (h of history; track h.id) {
+              <li class="flex gap-2">
+                <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" [class]="h.action === 'DEACTIVATE' ? 'bg-danger' : 'bg-success'"></span>
+                <span class="min-w-0">
+                  <span class="font-semibold">{{ h.action === 'DEACTIVATE' ? 'ปิดใช้งาน' : 'เปิดใช้งาน' }}</span>
+                  @if (h.action === 'DEACTIVATE') {
+                    — {{ reasonLine(h) }}
+                  }
+                  <span class="block text-xs text-muted">{{ when(h.createdAt) }}{{ h.actor ? ' · ' + h.actor.name : '' }}</span>
+                </span>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    </app-modal>
+
+    <!-- B32: deactivate (needs a reason) / fix the reason of an inactive machine -->
+    <app-modal [open]="!!reasonFor" [title]="reasonMode === 'edit' ? 'แก้เหตุผลที่ปิดใช้งาน ' + (reasonFor?.code ?? '') : 'ปิดใช้งาน ' + (reasonFor?.code ?? '')" (close)="reasonFor = null">
+      <form class="space-y-4" (ngSubmit)="saveReason()">
+        @if (reasonMode === 'deactivate') {
+          <p class="text-sm text-muted">เครื่องจะไม่แสดงให้เลือกตอนแจ้งซ่อม แต่ประวัติงานซ่อมยังอยู่ครบ</p>
+        }
+        <fieldset>
+          <legend class="mb-1.5 text-sm font-semibold">เหตุผล <span class="text-danger">*</span></legend>
+          <div class="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2">
+            @for (o of reasons; track o.code) {
+              <label
+                class="flex cursor-pointer items-center rounded-2xl border-2 px-4 py-3 text-sm font-semibold transition"
+                [class]="reasonCode === o.code ? 'border-primary bg-primary-tint' : 'border-line hover:bg-soft'"
+              >
+                <input type="radio" class="sr-only" name="reasonCode" [value]="o.code" [(ngModel)]="reasonCode" />
+                {{ o.label }}
+              </label>
+            }
+          </div>
+        </fieldset>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-sm font-semibold">
+            รายละเอียด
+            @if (reasonCode === 'OTHER') {
+              <span class="text-danger">*</span>
+            } @else {
+              <span class="font-normal text-muted">(ไม่บังคับ)</span>
+            }
+          </span>
+          <textarea class="field min-h-[80px] py-3" name="reasonText" [maxlength]="textMax" placeholder="เช่น มอเตอร์ไหม้ ส่งซ่อมภายนอก / ย้ายไปโรงงาน 2" [(ngModel)]="reasonText"></textarea>
+          <span class="text-right text-xs text-muted">{{ reasonText.length }}/{{ textMax }}</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" class="btn-ghost" (click)="reasonFor = null">ยกเลิก</button>
+          <button type="submit" [class]="reasonMode === 'edit' ? 'btn-primary' : 'btn-danger'">{{ reasonMode === 'edit' ? 'บันทึก' : 'ปิดใช้งาน' }}</button>
+        </div>
+      </form>
     </app-modal>
   `,
 })
@@ -170,6 +248,17 @@ export class MachineListComponent implements OnInit {
   form: Form = this.emptyForm();
   readonly lineText = lineLabel;
   readonly deptText = departmentLabel;
+  // B32 เหตุผลปิดใช้งาน
+  readonly reasons = DEACTIVATE_REASONS;
+  readonly textMax = REASON_TEXT_MAX;
+  readonly reasonLine = inactiveReasonText;
+  readonly dmy = (iso: string) => showDateTime(iso).split(' ')[0]; // Bangkok calendar day
+  readonly when = showDateTime;
+  reasonFor: Machine | null = null;
+  reasonMode: 'deactivate' | 'edit' = 'deactivate';
+  reasonCode = '';
+  reasonText = '';
+  history: Reason[] = []; // edit modal: this machine's deactivate/activate rows, newest first
 
   constructor(private http: HttpClient, private auth: AuthService, private router: Router) {}
 
@@ -233,7 +322,17 @@ export class MachineListComponent implements OnInit {
       ? { id: m.id, code: m.code, name: m.name, modelId: m.model?.id ?? null, lineId: m.lineId, updatedAt: m.updatedAt }
       : { ...this.emptyForm(), lineId: this.lines[0]?.id ?? null };
     this.modelOpts = modelOptions(this.models, m?.model ?? null);
+    this.history = [];
+    if (m) this.loadHistory(m.id);
     this.showModal = true;
+  }
+
+  private loadHistory(id: number) {
+    this.http.get<{ results: Reason[] }>(`${config.apiServer}/api/machine/${id}/status-logs`).subscribe({
+      next: (res) => {
+        if (this.form.id === id) this.history = res.results;
+      },
+    });
   }
 
   save() {
@@ -251,18 +350,43 @@ export class MachineListComponent implements OnInit {
     });
   }
 
+  // Deactivating asks for a reason (B32 modal); activating is a plain confirm.
   async toggleActive(m: Machine) {
-    const deactivate = m.status === 'use';
-    const r = deactivate
-      ? await DangerSwal.fire({
-          title: `ปิดใช้งาน ${m.code}?`,
-          text: 'เครื่องจะไม่แสดงให้เลือกตอนแจ้งซ่อม แต่ประวัติงานซ่อมยังอยู่ครบ',
-          confirmButtonText: 'ปิดใช้งาน',
-        })
-      : await AppSwal.fire({ title: `เปิดใช้งาน ${m.code}?`, icon: 'question', showCancelButton: true, confirmButtonText: 'เปิดใช้งาน' });
+    if (m.status === 'use') return this.openReason(m, 'deactivate');
+    const r = await AppSwal.fire({ title: `เปิดใช้งาน ${m.code}?`, icon: 'question', showCancelButton: true, confirmButtonText: 'เปิดใช้งาน' });
     if (!r.isConfirmed) return;
-    this.http.put(config.apiServer + '/api/machine/status', { id: m.id, active: !deactivate }).subscribe({
+    this.http.put(config.apiServer + '/api/machine/status', { id: m.id, active: true }).subscribe({
       next: () => this.load(),
+      error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
+    });
+  }
+
+  openReason(m: Machine, mode: 'deactivate' | 'edit') {
+    this.reasonMode = mode;
+    this.reasonCode = mode === 'edit' ? (m.inactive?.reasonCode ?? '') : '';
+    this.reasonText = mode === 'edit' ? (m.inactive?.reasonText ?? '') : '';
+    this.reasonFor = m;
+  }
+
+  saveReason() {
+    const m = this.reasonFor;
+    if (!m) return;
+    const missing = deactivateReasonMissing(this.reasonCode, this.reasonText);
+    if (missing) {
+      AppSwal.fire({ title: 'ข้อมูลไม่ครบ', text: missing, icon: 'warning' });
+      return;
+    }
+    const body = { id: m.id, reasonCode: this.reasonCode, reasonText: this.reasonText.trim() };
+    const req$ =
+      this.reasonMode === 'edit'
+        ? this.http.put(config.apiServer + '/api/machine/status-reason', body)
+        : this.http.put(config.apiServer + '/api/machine/status', { ...body, active: false });
+    req$.subscribe({
+      next: () => {
+        this.reasonFor = null;
+        AppSwal.fire({ title: this.reasonMode === 'edit' ? 'บันทึกแล้ว' : `ปิดใช้งาน ${m.code} แล้ว`, text: deactivateReasonLabel(body.reasonCode), icon: 'success', timer: 1400, showConfirmButton: false });
+        this.load();
+      },
       error: (err) => this.error(err, 'บันทึกไม่สำเร็จ'),
     });
   }

@@ -1,4 +1,4 @@
-import { groupByLine, machineQrUrl, modelOptions } from './machine';
+import { DEACTIVATE_REASONS, deactivateReasonLabel, deactivateReasonMissing, groupByLine, inactiveReasonText, machineQrUrl, modelOptions } from './machine';
 
 describe('machineQrUrl (QR = URL to the request form, user decision B4a)', () => {
   it('origin + /r/ + code', () => {
@@ -58,5 +58,47 @@ describe('modelOptions (B14a machine form dropdown)', () => {
       { id: 1, label: 'Press 200T' },
       { id: 2, label: 'Spot Weld SW-5' },
     ]);
+  });
+});
+
+// B32 (user 2026-12-04): why a machine was deactivated — labels mirror API utils/machineStatus.
+describe('DEACTIVATE_REASONS / deactivateReasonLabel', () => {
+  it('same categories as the API, OTHER last', () => {
+    expect(DEACTIVATE_REASONS.map((r) => r.code)).toEqual(['RETIRED', 'MAJOR_REPAIR', 'RELOCATED', 'IDLE', 'OTHER']);
+  });
+  it('code → Thai label; unknown / null → empty', () => {
+    expect(deactivateReasonLabel('MAJOR_REPAIR')).toBe('ชำรุด รอซ่อมใหญ่');
+    expect(deactivateReasonLabel('NOPE')).toBe('');
+    expect(deactivateReasonLabel(null)).toBe('');
+  });
+});
+
+describe('inactiveReasonText — one line under the "ปิดใช้งาน" badge', () => {
+  it('category + detail', () => {
+    expect(inactiveReasonText({ reasonCode: 'OTHER', reasonText: 'น้ำท่วม' })).toBe('อื่นๆ · น้ำท่วม');
+  });
+  it('category alone', () => {
+    expect(inactiveReasonText({ reasonCode: 'IDLE', reasonText: null })).toBe('หยุดใช้ชั่วคราว');
+  });
+  it('deactivated before B32 (no row) → ไม่ระบุเหตุผล', () => {
+    expect(inactiveReasonText(null)).toBe('ไม่ระบุเหตุผล');
+    expect(inactiveReasonText(undefined)).toBe('ไม่ระบุเหตุผล');
+  });
+});
+
+describe('deactivateReasonMissing — form check before sending', () => {
+  it('no category', () => {
+    expect(deactivateReasonMissing('', '')).toMatch(/เลือกเหตุผล/);
+  });
+  it('OTHER needs a detail (blank does not count)', () => {
+    expect(deactivateReasonMissing('OTHER', '   ')).toMatch(/รายละเอียด/);
+    expect(deactivateReasonMissing('OTHER', 'x')).toBeNull();
+  });
+  it('other categories: detail optional', () => {
+    expect(deactivateReasonMissing('RETIRED', '')).toBeNull();
+  });
+  it('detail over 200 characters', () => {
+    expect(deactivateReasonMissing('IDLE', 'ก'.repeat(201))).toMatch(/200/);
+    expect(deactivateReasonMissing('IDLE', 'ก'.repeat(200))).toBeNull();
   });
 });
