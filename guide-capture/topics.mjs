@@ -272,6 +272,51 @@ export const TOPICS = [
           [(page) => section(page, 'ประวัติ'), 'ประวัติทุกขั้นตั้งแต่แจ้งจนปิดงาน — ดูได้ว่าตอนนี้ถึงขั้นไหน'],
         ],
       },
+      // B27 — the B26 export buttons at the top of the detail page
+      {
+        image: 'repair-track-4',
+        alt: 'ปุ่ม Export Excel และพิมพ์ / PDF ในหน้ารายละเอียด',
+        as: 'req01',
+        go: async (page) => {
+          await page.goto('app/repairs');
+          await repairLink(page, 'MC-A3').click();
+          await page.waitForURL(/\/app\/repairs\/\d+/, { waitUntil: 'commit' });
+          await byText(page, 'main button', 'Export Excel').waitFor();
+        },
+        shoot: (page) => [page.locator('header').first(), byText(page, 'main button', 'Export Excel').locator('..')],
+        marks: [
+          [(page) => byText(page, 'main button', 'Export Excel'), 'Export Excel — ดาวน์โหลดใบนี้เป็นไฟล์ Excel (ข้อมูลใบ ประวัติ ช่าง เวลาทำงาน และอะไหล่ แยกชีต)'],
+          [(page) => byText(page, 'main a', 'พิมพ์ / PDF'), 'พิมพ์ / PDF — เปิดใบนี้เป็นเอกสาร A4 ในแท็บใหม่ เพื่อพิมพ์หรือบันทึกเป็น PDF'],
+        ],
+      },
+      {
+        image: 'repair-track-5',
+        alt: 'หน้าพิมพ์ใบแจ้งซ่อม',
+        as: 'req01',
+        device: 'desktop',
+        frame: 'tight',
+        go: async (page) => {
+          // the print page calls window.print() once on load — keep the print dialog from opening
+          await page.addInitScript(() => {
+            window.print = () => {};
+          });
+          await page.goto('app/repairs');
+          await repairLink(page, 'MC-A3').click();
+          await page.waitForURL(/\/app\/repairs\/\d+/, { waitUntil: 'commit' });
+          const href = await byText(page, 'main a', 'พิมพ์ / PDF').getAttribute('href');
+          await page.goto(href); // same tab — the button opens a new one
+          await page.locator('article[aria-label="ใบแจ้งซ่อม"]').waitFor();
+        },
+        shoot: (page) => [
+          byText(page, 'button', 'บันทึกเป็น PDF').locator('..'),
+          page.locator('article[aria-label="ใบแจ้งซ่อม"] section', { hasText: 'ข้อมูลที่แจ้ง' }).first(),
+        ],
+        marks: [
+          [(page) => byText(page, 'button', 'บันทึกเป็น PDF'), 'กดเพื่อเปิดหน้าต่างพิมพ์ (เปิดหน้านี้มาจะขึ้นให้เองครั้งแรก)'],
+          [(page) => byText(page, 'button', 'บันทึกเป็น PDF').locator('..').locator('span'), 'ต้องการไฟล์ PDF ให้เลือกเครื่องพิมพ์ "Save as PDF" หรือ "Microsoft Print to PDF"'],
+          [(page) => page.locator('article[aria-label="ใบแจ้งซ่อม"]'), 'เอกสาร A4 — สรุปเวลา ข้อมูลที่แจ้ง ผลการซ่อม อะไหล่ ช่าง ประวัติ และรูป (ส่วนปุ่มด้านบนไม่ถูกพิมพ์)'],
+        ],
+      },
     ],
   },
   {
