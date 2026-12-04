@@ -46,6 +46,8 @@ export const routes: Routes = [
       { path: 'board', loadComponent: () => import('./repair/repair-board.component').then((m) => m.RepairBoardComponent) },
       // Line tablet (B8b)
       { path: 'line', loadComponent: () => import('./repair/line-board.component').then((m) => m.LineBoardComponent) },
+      // B34 ผังโรงงาน — any signed-in user views; master.manage edits (API enforces)
+      { path: 'layout', loadComponent: () => import('./factory-layout/layout-page.component').then((m) => m.LayoutPageComponent) },
       // Technician screens (B8a, phone-first)
       { path: 'queue', loadComponent: () => import('./repair/tech-queue.component').then((m) => m.TechQueueComponent) },
       { path: 'job/:id', loadComponent: () => import('./repair/tech-job.component').then((m) => m.TechJobComponent) },

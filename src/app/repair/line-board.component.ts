@@ -51,6 +51,7 @@ const LINE_KEY = 'lineBoard.lineId'; // per-device: a line tablet stays on its l
     <div class="flex flex-col gap-4">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
         <h2 class="page-title">{{ board?.line ? 'Line ' + board!.line!.code + ' · ' + board!.line!.name : 'หน้าไลน์' }}</h2>
+        <a class="btn-ghost h-11 text-sm" routerLink="/app/layout">ผังโรงงาน</a>
         @if ((board?.lines?.length ?? 0) > 1) {
           <select class="field ml-auto h-11 w-auto" name="line" aria-label="เลือกไลน์" [ngModel]="board?.line?.id" (ngModelChange)="pickLine($event)">
             @for (l of board!.lines; track l.id) {

@@ -29,7 +29,9 @@ export type IconName =
   | 'wrench'
   | 'card'
   | 'help'
-  | 'search';
+  | 'search'
+  | 'map'
+  | 'expand';
 
 // Small inline-SVG icon set (Heroicons-mini style paths) — no icon library dependency,
 // consistent with the template's conservative-stack philosophy (GUIDE §4). Usage:
@@ -66,6 +68,12 @@ export type IconName =
       }
       @case ('upload') {
         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9.25 13.25a.75.75 0 001.5 0V4.612l1.97 2.158a.75.75 0 101.06-1.06l-3.25-3.5a.75.75 0 00-1.06 0l-3.25 3.5a.75.75 0 101.06 1.06l1.97-2.158v8.638zM3.5 12.75a.75.75 0 01.75.75v2.5a.75.75 0 00.75.75h10a.75.75 0 00.75-.75v-2.5a.75.75 0 011.5 0v2.5A2.25 2.25 0 0115 18.5H5a2.25 2.25 0 01-2.25-2.25v-2.5a.75.75 0 01.75-.75z" clip-rule="evenodd"/></svg>
+      }
+      @case ('map') {
+        <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M2 4.25A2.25 2.25 0 014.25 2h11.5A2.25 2.25 0 0118 4.25v11.5A2.25 2.25 0 0115.75 18H4.25A2.25 2.25 0 012 15.75V4.25zM4.25 3.5a.75.75 0 00-.75.75V9h5V3.5H4.25zM10 3.5V7h6.5V4.25a.75.75 0 00-.75-.75H10zm6.5 5H10v8h5.75a.75.75 0 00.75-.75V8.5zm-8 8v-6h-5v5.25c0 .414.336.75.75.75H8.5z" clip-rule="evenodd"/></svg>
+      }
+      @case ('expand') {
+        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M13.28 7.78l3.22-3.22v2.69a.75.75 0 001.5 0v-4.5a.75.75 0 00-.75-.75h-4.5a.75.75 0 000 1.5h2.69l-3.22 3.22a.75.75 0 001.06 1.06zM2 17.25v-4.5a.75.75 0 011.5 0v2.69l3.22-3.22a.75.75 0 011.06 1.06L4.56 16.5h2.69a.75.75 0 010 1.5h-4.5a.747.747 0 01-.75-.75zM12.22 13.28l3.22 3.22h-2.69a.75.75 0 000 1.5h4.5a.747.747 0 00.75-.75v-4.5a.75.75 0 00-1.5 0v2.69l-3.22-3.22a.75.75 0 10-1.06 1.06zM3.5 4.56l3.22 3.22a.75.75 0 001.06-1.06L4.56 3.5h2.69a.75.75 0 000-1.5h-4.5a.75.75 0 00-.75.75v4.5a.75.75 0 001.5 0V4.56z"/></svg>
       }
       @case ('search') {
         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd"/></svg>

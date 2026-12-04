@@ -29,6 +29,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { path: '/app/home', label: 'Home', labelTh: 'หน้าหลัก', icon: 'home' },
       { path: '/app/board', label: 'Board', labelTh: 'บอร์ดงานซ่อม', permission: 'repair.assign', icon: 'folder', showOnHome: true },
       { path: '/app/line', label: 'Line', labelTh: 'หน้าไลน์', permission: 'repair.view.dept', icon: 'dashboard', showOnHome: true },
+      // B34 — every signed-in user (machine statuses only; request details keep their own scope)
+      { path: '/app/layout', label: 'Layout', labelTh: 'ผังโรงงาน', icon: 'map', showOnHome: true },
       { path: '/app/queue', label: 'Queue', labelTh: 'คิวงานช่าง', permission: 'repair.work', icon: 'play', showOnHome: true },
       // B6b list / form / detail
       { path: '/app/repairs', label: 'Repairs', labelTh: 'ใบแจ้งซ่อม', permission: ['repair.create', 'repair.view.dept', 'repair.view.all'], icon: 'wrench', showOnHome: true },
