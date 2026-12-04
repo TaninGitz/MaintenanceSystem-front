@@ -50,6 +50,8 @@ async function dragTechOnto(page, from, to) {
   await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 15 });
   await page.mouse.up();
 }
+// B29 — the status legend / filter row of the board's technician panel
+const techLegend = (page) => lineSection(page, 'ภาระงานของช่าง').locator('[role=group]').first();
 async function openBoard(page) {
   await page.goto('app/board');
   await lineSection(page, 'ภาระงานของช่าง').waitFor();
@@ -499,7 +501,7 @@ export const TOPICS = [
             'งานแยก 4 คอลัมน์ตามสถานะ เรียงตามคิว · การ์ดขอบแดง = เครื่องหยุด',
           ],
           [(page) => byText(page, 'main article button', 'มอบหมายช่าง'), 'กด "มอบหมายช่าง" เพื่อเลือกช่างหลักให้งานที่ยังไม่มีคนรับ'],
-          [(page) => lineSection(page, 'ภาระงานของช่าง'), 'ภาระงานของช่างแต่ละคน · ลากการ์ดมาวางที่ชื่อช่าง หรือลากชื่อช่างไปวางบนการ์ด เพื่อมอบหมาย ให้ช่วย หรือโอนงาน'],
+          [(page) => lineSection(page, 'ภาระงานของช่าง'), 'ภาระงานของช่างแต่ละคน (จุดสี = สถานะ) · ลากการ์ดมาวางที่ชื่อช่าง หรือลากชื่อช่างไปวางบนการ์ด เพื่อมอบหมาย ให้ช่วย หรือโอนงาน'],
         ],
       },
       {
@@ -557,6 +559,25 @@ export const TOPICS = [
           [(page) => page.locator('.swal2-popup .swal2-html-container'), 'ช่างหลักของงานนี้ตอนนี้'],
           [(page) => page.locator('.swal2-popup .swal2-radio'), 'ให้ช่างที่ลากมา "เข้าไปช่วย" (ค่าเริ่มต้น) หรือเป็นช่างหลักแทน — เลือกว่าคนเดิมอยู่ช่วยต่อหรือโอนงานออก'],
           [(page) => page.locator('.swal2-popup .swal2-actions'), 'กด "บันทึก" · เปลี่ยนใจกด "ยกเลิก"'],
+        ],
+      },
+      // B29 — status dots + tap a status to filter the technician panel
+      {
+        image: 'board-5',
+        alt: 'แผงภาระงานของช่าง สีสถานะและการกรอง',
+        as: 'leader01',
+        device: 'wide',
+        go: async (page) => {
+          await openBoard(page);
+          await techLegend(page).locator('button', { hasText: 'ถืองาน' }).click();
+          await byText(page, 'main section[aria-label="ภาระงานของช่าง"] button', 'ล้าง').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [lineSection(page, 'ภาระงานของช่าง')],
+        marks: [
+          [(page) => techLegend(page).locator('button').filter({ hasNotText: 'ล้าง' }), 'สีสถานะของช่าง: เขียว = กำลังทำ (จับเวลาอยู่) · ส้ม = ถืองานแต่ยังไม่จับเวลา · เทา = ว่าง รับงานได้ — กดที่สถานะเพื่อดูเฉพาะช่างกลุ่มนั้น'],
+          [(page) => byText(page, 'main section[aria-label="ภาระงานของช่าง"] button', 'ล้าง'), 'กด "ล้าง" (หรือกดสถานะเดิมซ้ำ) เพื่อกลับมาดูช่างทุกคน'],
+          [(page) => lineSection(page, 'ภาระงานของช่าง').locator('span.ring-white').first(), 'จุดสีที่มุมรูปบอกสถานะของช่างคนนั้น'],
         ],
       },
     ],

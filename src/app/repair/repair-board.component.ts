@@ -14,6 +14,7 @@ import { PartLineView, partsSummary } from '../shared/repair-parts';
 import { Ref, RepairDetail } from './repair-types';
 import { RepairActionsComponent } from './repair-actions.component';
 import { DROP_LABELS, dropBody, techDropChoices } from './board-drop';
+import { TECH_STATUSES, TechStatusKey, filterByTechStatus, techStatus } from './tech-status';
 
 interface Card {
   id: number;
@@ -144,15 +145,32 @@ const COLUMNS = [
           <section class="card sticky bottom-2 z-20 p-3 shadow-card xl:top-4 xl:bottom-auto xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:p-4" aria-label="ภาระงานของช่าง">
             <h3 class="mb-1 font-bold">ภาระงานของช่าง</h3>
             <p class="mb-2 hidden text-xs text-muted sm:block">ลากการ์ดมาวางที่ชื่อช่าง หรือลากช่างไปวางบนการ์ด เพื่อมอบหมาย / ให้ช่วย / โอนงาน</p>
+            <!-- what the dot on each technician means (tech-status.ts) -->
+            <!-- tap a status = show only those technicians · tap again or ล้าง = everyone -->
+            <div class="mb-2 flex items-center gap-1 text-xs whitespace-nowrap" role="group" aria-label="ความหมายของสี / กรองตามสถานะ">
+              @for (s of techStatuses; track s.key) {
+                <button type="button" class="flex h-7 items-center gap-1.5 rounded-full px-2" [attr.title]="s.hint" [attr.aria-pressed]="techFilter === s.key"
+                  [class]="techFilter === s.key ? 'bg-primary-tint font-semibold text-ink' : techFilter ? 'text-muted opacity-60' : 'text-muted'"
+                  (click)="techFilter = techFilter === s.key ? null : s.key">
+                  <span class="h-2.5 w-2.5 shrink-0 rounded-full" [class]="s.dot"></span>{{ s.label }}
+                </button>
+              }
+              @if (techFilter) {
+                <button type="button" class="ml-auto h-7 rounded-full px-2 font-semibold text-primary" (click)="techFilter = null">ล้าง ✕</button>
+              }
+            </div>
             <!-- a drop list that never receives (like the columns): CDK then drags a preview on <body> and leaves a faded
                  placeholder (a standalone cdkDrag moves the row itself → the scrolling panel clipped it away). Drops in
                  either direction are found from the DOM (elementFromPoint) — no nested drop lists. -->
             <div class="flex gap-2 overflow-x-auto xl:flex-col xl:overflow-visible" cdkDropList [cdkDropListSortingDisabled]="true" [cdkDropListEnterPredicate]="noDrop">
-              @for (t of b.technicians; track t.user.id) {
+              @for (t of shownTechs(b.technicians); track t.user.id) {
                 <div class="w-48 shrink-0 cursor-grab xl:w-auto" cdkDrag [cdkDragData]="t" [cdkDragStartDelay]="{ touch: 250, mouse: 0 }"
                   (cdkDragStarted)="techDragStart(t)" (cdkDragMoved)="techDragMove($event)" (cdkDragEnded)="techDragEnd($event, t)">
                   <div class="flex items-center gap-2 rounded-2xl border-2 p-2" [class]="techRowClass(t)" [attr.aria-label]="t.user.name" [attr.data-tech-id]="t.user.id">
-                    <app-user-avatar [userId]="t.user.id" [name]="t.user.name" [hasPhoto]="hasPhoto(t.user.id)" class="h-9 w-9 text-xs" [class]="t.working ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-soft text-muted'" />
+                    <span class="relative shrink-0">
+                      <app-user-avatar [userId]="t.user.id" [name]="t.user.name" [hasPhoto]="hasPhoto(t.user.id)" class="h-9 w-9 text-xs" [class]="t.working ? 'bg-success-tint text-success-ink ring-2 ring-success-dot' : 'bg-soft text-muted'" />
+                      <span class="absolute -right-0.5 -bottom-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white" [class]="techStatus(t).dot" [attr.title]="techStatus(t).hint"></span>
+                    </span>
                     <span class="min-w-0 flex-1">
                       <span class="block truncate text-sm font-semibold">{{ t.user.name }}</span>
                       <span class="block truncate text-xs text-muted">{{ loadLabel(t) }}</span>
@@ -163,6 +181,10 @@ const COLUMNS = [
                     {{ t.user.name }}
                   </div>
                 </div>
+              } @empty {
+                @if (techFilter) {
+                  <p class="px-2 py-3 text-sm text-muted">ไม่มีช่างในสถานะนี้</p>
+                }
               }
             </div>
           </section>
@@ -223,6 +245,10 @@ export class RepairBoardComponent implements OnInit, OnDestroy {
     if (this.cardDrag.primaryTech?.id === t.user.id) return 'border-transparent opacity-40';
     return `border-dashed border-primary ${this.hoverTechId === t.user.id ? 'bg-primary-tint' : ''}`;
   }
+  readonly techStatuses = TECH_STATUSES;
+  techStatus = techStatus;
+  techFilter: TechStatusKey | null = null; // legend tap — kept across the poll refresh
+  shownTechs = (list: TechLoad[]) => filterByTechStatus(list, this.techFilter);
   overdue = (c: Card) => !!this.b && c.status === 'OPEN' && this.now - Date.parse(c.reportedAt) > this.b.escalateMin * 60000;
   team = (c: Card) => [c.primaryTech, ...c.helpers].filter((u): u is Ref => !!u);
   loadLabel(t: TechLoad) {
