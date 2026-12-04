@@ -10,7 +10,9 @@ import { PhotoCache } from '../shared/photo-cache';
 @Injectable({ providedIn: 'root' })
 export class UserPhotoService {
   private cache = new PhotoCache((id) =>
-    firstValueFrom(this.http.get(`${config.apiServer}/api/user/${id}/photo`, { responseType: 'blob' })).catch((e: HttpErrorResponse) => {
+    // ?size=thumb: a 192 px square cropped from the top by the API — every avatar is ≤ 80 px, and the
+    // browser shrinking the 512 px photo itself looked jagged (user 2026-12-04)
+    firstValueFrom(this.http.get(`${config.apiServer}/api/user/${id}/photo`, { params: { size: 'thumb' }, responseType: 'blob' })).catch((e: HttpErrorResponse) => {
       if (e.status === 404) return null; // no photo — remembered
       throw e; // anything else: retried next time
     }),
