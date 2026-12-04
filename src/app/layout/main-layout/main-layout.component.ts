@@ -25,7 +25,7 @@ import { logoutWarning } from '../../shared/logout';
   imports: [RouterOutlet, RouterLink, RouterLinkActive, NgTemplateOutlet, IconComponent, NotificationBellComponent, UserAvatarComponent],
   template: `
     <ng-template #navPanel>
-      <div class="flex items-center gap-2.5 px-2 pb-5">
+      <div class="flex shrink-0 items-center gap-2.5 px-2 pb-5">
         <span class="flex h-[42px] w-[42px] items-center justify-center rounded-[14px] bg-primary text-white shadow-primary">
           <app-icon name="wrench" class="h-[21px] w-[21px]" />
         </span>
@@ -39,7 +39,8 @@ import { logoutWarning } from '../../shared/logout';
         }
       </div>
 
-      <nav class="flex flex-col gap-1">
+      <!-- the menu scrolls inside the panel on short screens — header, guide and user card stay put -->
+      <nav class="-mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1">
         @for (link of links; track link.path) {
           <a
             [routerLink]="link.path"
@@ -56,14 +57,14 @@ import { logoutWarning } from '../../shared/logout';
       <!-- B20 — guide for the page you're on (lazy: guide/guide-open.ts) -->
       <button
         type="button"
-        class="mt-auto mb-2 flex h-[46px] cursor-pointer items-center gap-2.5 rounded-[14px] px-3 text-[15px] text-muted transition-colors hover:bg-soft hover:text-primary"
+        class="mt-2 mb-2 flex h-[46px] shrink-0 cursor-pointer items-center gap-2.5 rounded-[14px] px-3 text-[15px] text-muted transition-colors hover:bg-soft hover:text-primary"
         (click)="menuOpen = false; openGuide()"
       >
         <app-icon name="help" class="h-5 w-5" />
         วิธีใช้งาน
       </button>
 
-      <div class="flex items-center gap-2.5 rounded-[18px] bg-soft p-2.5">
+      <div class="flex shrink-0 items-center gap-2.5 rounded-[18px] bg-soft p-2.5">
         @if (auth.currentUser; as me) {
           <app-user-avatar [userId]="me.id" [name]="me.name" [hasPhoto]="me.hasPhoto" class="h-[38px] w-[38px] bg-[#FFE6D5] text-[13px] text-[#9A3D0B]" />
         }

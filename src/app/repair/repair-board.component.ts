@@ -142,7 +142,7 @@ const COLUMNS = [
           </div>
 
           <!-- B24: always on screen — sticky right column (xl) / strip stuck to the bottom (narrower) -->
-          <section class="card sticky bottom-2 z-20 p-3 shadow-card xl:top-4 xl:bottom-auto xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:p-4" aria-label="ภาระงานของช่าง">
+          <section class="card sticky bottom-2 z-20 p-3 shadow-card xl:top-4 xl:bottom-auto xl:h-[calc(100vh-2rem)] xl:overflow-y-auto xl:p-4" aria-label="ภาระงานของช่าง">
             <h3 class="mb-1 font-bold">ภาระงานของช่าง</h3>
             <p class="mb-2 hidden text-xs text-muted sm:block">ลากการ์ดมาวางที่ชื่อช่าง หรือลากช่างไปวางบนการ์ด เพื่อมอบหมาย / ให้ช่วย / โอนงาน</p>
             <!-- what the dot on each technician means (tech-status.ts) -->
@@ -162,7 +162,8 @@ const COLUMNS = [
             <!-- a drop list that never receives (like the columns): CDK then drags a preview on <body> and leaves a faded
                  placeholder (a standalone cdkDrag moves the row itself → the scrolling panel clipped it away). Drops in
                  either direction are found from the DOM (elementFromPoint) — no nested drop lists. -->
-            <div class="flex gap-2 overflow-x-auto xl:flex-col xl:overflow-visible" cdkDropList [cdkDropListSortingDisabled]="true" [cdkDropListEnterPredicate]="noDrop">
+            <!-- fixed size while filtering (user): xl = full-height column above · narrower = strip keeps one row's height -->
+            <div class="flex min-h-[3.75rem] gap-2 overflow-x-auto xl:flex-col xl:overflow-visible" cdkDropList [cdkDropListSortingDisabled]="true" [cdkDropListEnterPredicate]="noDrop">
               @for (t of shownTechs(b.technicians); track t.user.id) {
                 <div class="w-48 shrink-0 cursor-grab xl:w-auto" cdkDrag [cdkDragData]="t" [cdkDragStartDelay]="{ touch: 250, mouse: 0 }"
                   (cdkDragStarted)="techDragStart(t)" (cdkDragMoved)="techDragMove($event)" (cdkDragEnded)="techDragEnd($event, t)">
