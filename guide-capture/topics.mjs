@@ -573,7 +573,8 @@ export const TOPICS = [
           await byText(page, 'main section[aria-label="ภาระงานของช่าง"] button', 'ล้าง').waitFor();
         },
         frame: 'tight',
-        shoot: (page) => [lineSection(page, 'ภาระงานของช่าง')],
+        // header → last technician: the panel is full column height now, the rest is empty space
+        shoot: (page) => [lineSection(page, 'ภาระงานของช่าง').locator('h3'), lineSection(page, 'ภาระงานของช่าง').locator('.cdk-drag').last()],
         marks: [
           [(page) => techLegend(page).locator('button').filter({ hasNotText: 'ล้าง' }), 'สีสถานะของช่าง: เขียว = กำลังทำ (จับเวลาอยู่) · ส้ม = ถืองานแต่ยังไม่จับเวลา · เทา = ว่าง รับงานได้ — กดที่สถานะเพื่อดูเฉพาะช่างกลุ่มนั้น'],
           [(page) => byText(page, 'main section[aria-label="ภาระงานของช่าง"] button', 'ล้าง'), 'กด "ล้าง" (หรือกดสถานะเดิมซ้ำ) เพื่อกลับมาดูช่างทุกคน'],
