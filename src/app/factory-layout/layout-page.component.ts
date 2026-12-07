@@ -213,30 +213,36 @@ const Z: Record<ItemType, number> = { ZONE: 0, TEXT: 1, MACHINE: 2 }; // draw or
                   >
                     <!-- user 2026-12-04: the machine name, no status text (the colour says it; the popup has details) -->
                     <span class="line-clamp-2 max-w-full font-semibold break-words" style="font-size: max(10px, 1cqw)">{{ m.name }}{{ preview && m.status === 'inactive' ? ' (ปิดใช้งานแล้ว)' : '' }}</span>
-                    <!-- B35 technicians: working = full colour, holding = faded (board B29) · phone = just the count -->
-                    @if (!preview && m.crew?.length) {
-                      @if (narrow) {
-                        <span class="absolute top-0.5 right-0.5 rounded-full bg-ink/75 px-1 text-[9px] leading-tight font-bold text-white" [attr.aria-label]="'ช่าง ' + m.crew!.length + ' คน'">{{ m.crew!.length }}</span>
-                      } @else {
-                        <span class="absolute bottom-[0.3cqw] left-[0.3cqw] flex items-center -space-x-[0.4cqw]" [attr.aria-label]="'ช่าง ' + m.crew!.length + ' คน'">
-                          @for (c of m.crew!.slice(0, 3); track c.id) {
-                            <app-user-avatar
-                              [userId]="c.id" [name]="c.name" [hasPhoto]="hasPhoto(c.id)"
-                              class="bg-primary-tint text-primary ring-2"
-                              [class]="c.working ? 'ring-success-dot' : 'opacity-50 grayscale ring-white'"
-                              [style.width]="avatarSize" [style.height]="avatarSize" [style.font-size]="'max(7px, 0.6cqw)'"
-                            />
-                          }
-                          @if (m.crew!.length > 3) {
-                            <span class="ml-[0.5cqw] rounded-full bg-ink/75 px-1 font-bold text-white" style="font-size: max(8px, 0.65cqw)">+{{ m.crew!.length - 3 }}</span>
-                          }
-                        </span>
-                      }
-                    }
                     @if (editing) {
                       <span class="absolute right-0 bottom-0 h-3 w-3 cursor-se-resize rounded-tl bg-ink/60" aria-hidden="true" (pointerdown)="startResize($event, order[i])"></span>
                     }
                   </button>
+                  <!-- B35 technicians: working = full colour, holding = faded (board B29) · phone = just the count
+                       B36 (user 2026-12-07): hang BELOW the box (the button clips + covered the name in narrow boxes);
+                       a sibling of the button, pushed back up when the box sits on the canvas's bottom edge -->
+                  @if (!preview && m.crew?.length) {
+                    <span
+                      class="crew-strip pointer-events-none absolute flex items-center -space-x-[0.3cqw]"
+                      [style.left]="b.left" [style.top]="crewTop(it)" [style.z-index]="3"
+                      [attr.aria-label]="'ช่าง ' + m.crew!.length + ' คน'"
+                    >
+                      @if (narrow) {
+                        <span class="rounded-full bg-ink/75 px-1 text-[9px] leading-tight font-bold text-white">{{ m.crew!.length }}</span>
+                      } @else {
+                        @for (c of m.crew!.slice(0, 3); track c.id) {
+                          <app-user-avatar
+                            [userId]="c.id" [name]="c.name" [hasPhoto]="hasPhoto(c.id)"
+                            class="bg-primary-tint text-primary ring-2"
+                            [class]="c.working ? 'ring-success-dot' : 'opacity-50 grayscale ring-white'"
+                            [style.width]="avatarSize" [style.height]="avatarSize" [style.font-size]="'max(6px, 0.5cqw)'"
+                          />
+                        }
+                        @if (m.crew!.length > 3) {
+                          <span class="ml-[0.4cqw] rounded-full bg-ink/75 px-1 font-bold text-white" style="font-size: max(8px, 0.6cqw)">+{{ m.crew!.length - 3 }}</span>
+                        }
+                      }
+                    </span>
+                  }
                 }
               } @else {
                 <div
@@ -390,7 +396,12 @@ export class LayoutPageComponent implements OnInit, OnDestroy {
   wide = typeof window === 'undefined' || window.innerWidth >= EDIT_MIN_PX;
   narrow = typeof window !== 'undefined' && window.innerWidth < NARROW_PX; // B35: phone → crew count only
   private photoSet = new Set<number>();
-  readonly avatarSize = 'max(20px, 2.2cqw)';
+  readonly avatarSize = 'max(14px, 1.5cqw)'; // B36: smaller than B35's max(20px, 2.2cqw)
+
+  // B36: just under the box's bottom edge (+2px gap), but never past the canvas bottom (it clips)
+  crewTop(b: Box) {
+    return `min(calc(${pct({ ...b, y: b.y + b.h }).top} + 2px), calc(100% - ${this.avatarSize} - 4px))`;
+  }
   now = Date.now();
   private poll?: ReturnType<typeof setInterval>;
 
