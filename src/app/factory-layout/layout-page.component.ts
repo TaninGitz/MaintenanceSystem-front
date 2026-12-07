@@ -6,6 +6,8 @@ import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import { IconComponent } from '../shared/icon/icon.component';
+import { UserAvatarComponent } from '../shared/user-avatar/user-avatar.component';
+import { TECH_STATUSES } from '../repair/tech-status';
 import { lineLabel } from '../shared/master-label';
 import { machineTile, minutesLabel, showDateTime } from '../shared/repair';
 import { groupByLine } from '../shared/machine';
@@ -26,6 +28,14 @@ interface Machine {
   requestId: number | null;
   since: string | null;
   onHold: boolean;
+  crew?: Crew[]; // B35 — absent on an old version (preview)
+}
+// B35 technician on the machine's unfinished requests (API utils/layout.machineCrew)
+interface Crew {
+  id: number;
+  name: string;
+  role: 'PRIMARY' | 'HELPER';
+  working: boolean;
 }
 interface Item extends Box {
   type: ItemType;
@@ -39,6 +49,7 @@ interface LayoutRes {
   updatedBy: { name: string } | null;
   items: Item[];
   machines: Machine[];
+  photoIds: number[];
 }
 // B34 ประวัติผัง
 interface VersionRow {
@@ -68,6 +79,7 @@ interface Drag {
 
 const POLL_MS = 20_000; // same as the line screen
 const EDIT_MIN_PX = 1024; // editing is a PC job (user 2026-12-04)
+const NARROW_PX = 640; // B35: below this the boxes are too small for avatars (user: count only)
 const LEGEND = ['STOPPED', 'ABNORMAL', 'MODIFY', 'WAIT_CONFIRM', 'RUNNING'];
 const Z: Record<ItemType, number> = { ZONE: 0, TEXT: 1, MACHINE: 2 }; // draw order
 
@@ -78,7 +90,7 @@ const Z: Record<ItemType, number> = { ZONE: 0, TEXT: 1, MACHINE: 2 }; // draw or
 @Component({
   selector: 'app-layout-page',
   standalone: true,
-  imports: [FormsModule, RouterLink, ModalComponent, IconComponent],
+  imports: [FormsModule, RouterLink, ModalComponent, IconComponent, UserAvatarComponent],
   template: `
     <div #root class="flex flex-col gap-4" [class]="fullscreen ? 'h-full overflow-auto bg-page p-4' : ''">
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
@@ -201,6 +213,26 @@ const Z: Record<ItemType, number> = { ZONE: 0, TEXT: 1, MACHINE: 2 }; // draw or
                   >
                     <!-- user 2026-12-04: the machine name, no status text (the colour says it; the popup has details) -->
                     <span class="line-clamp-2 max-w-full font-semibold break-words" style="font-size: max(10px, 1cqw)">{{ m.name }}{{ preview && m.status === 'inactive' ? ' (ปิดใช้งานแล้ว)' : '' }}</span>
+                    <!-- B35 technicians: working = full colour, holding = faded (board B29) · phone = just the count -->
+                    @if (!preview && m.crew?.length) {
+                      @if (narrow) {
+                        <span class="absolute top-0.5 right-0.5 rounded-full bg-ink/75 px-1 text-[9px] leading-tight font-bold text-white" [attr.aria-label]="'ช่าง ' + m.crew!.length + ' คน'">{{ m.crew!.length }}</span>
+                      } @else {
+                        <span class="absolute bottom-[0.3cqw] left-[0.3cqw] flex items-center -space-x-[0.4cqw]" [attr.aria-label]="'ช่าง ' + m.crew!.length + ' คน'">
+                          @for (c of m.crew!.slice(0, 3); track c.id) {
+                            <app-user-avatar
+                              [userId]="c.id" [name]="c.name" [hasPhoto]="hasPhoto(c.id)"
+                              class="bg-primary-tint text-primary ring-2"
+                              [class]="c.working ? 'ring-success-dot' : 'opacity-50 grayscale ring-white'"
+                              [style.width]="avatarSize" [style.height]="avatarSize" [style.font-size]="'max(7px, 0.6cqw)'"
+                            />
+                          }
+                          @if (m.crew!.length > 3) {
+                            <span class="ml-[0.5cqw] rounded-full bg-ink/75 px-1 font-bold text-white" style="font-size: max(8px, 0.65cqw)">+{{ m.crew!.length - 3 }}</span>
+                          }
+                        </span>
+                      }
+                    }
                     @if (editing) {
                       <span class="absolute right-0 bottom-0 h-3 w-3 cursor-se-resize rounded-tl bg-ink/60" aria-hidden="true" (pointerdown)="startResize($event, order[i])"></span>
                     }
@@ -259,6 +291,23 @@ const Z: Record<ItemType, number> = { ZONE: 0, TEXT: 1, MACHINE: 2 }; // draw or
               <span class="text-sm text-muted">{{ m.status === 'STOPPED' ? 'หยุดมา' : 'ผิดปกติมา' }} {{ stoppedFor(m.since) }}</span>
             }
           </div>
+          @if (m.crew?.length) {
+            <ul class="space-y-2" aria-label="ช่างในงาน">
+              @for (c of m.crew!; track c.id) {
+                <li class="flex items-center gap-3">
+                  <app-user-avatar [userId]="c.id" [name]="c.name" [hasPhoto]="hasPhoto(c.id)" class="h-9 w-9 bg-primary-tint text-xs text-primary" [class.opacity-50]="!c.working" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-semibold">{{ c.name }}</span>
+                    <span class="text-xs text-muted">{{ c.role === 'PRIMARY' ? 'ช่างหลัก' : 'ผู้ช่วย' }}</span>
+                  </span>
+                  <span class="flex items-center gap-1.5 text-xs" [title]="crewStatus(c).hint">
+                    <span class="h-2.5 w-2.5 rounded-full" [class]="crewStatus(c).dot"></span>
+                    {{ crewStatus(c).label }}
+                  </span>
+                </li>
+              }
+            </ul>
+          }
           <div class="flex flex-wrap justify-end gap-2 pt-1">
             @if (m.requestId) {
               <a class="btn-ghost" [routerLink]="['/app/repairs', m.requestId]">ดูใบแจ้งซ่อม</a>
@@ -339,6 +388,9 @@ export class LayoutPageComponent implements OnInit, OnDestroy {
   preview: Preview | null = null;
   readonly when = showDateTime;
   wide = typeof window === 'undefined' || window.innerWidth >= EDIT_MIN_PX;
+  narrow = typeof window !== 'undefined' && window.innerWidth < NARROW_PX; // B35: phone → crew count only
+  private photoSet = new Set<number>();
+  readonly avatarSize = 'max(20px, 2.2cqw)';
   now = Date.now();
   private poll?: ReturnType<typeof setInterval>;
 
@@ -379,6 +431,13 @@ export class LayoutPageComponent implements OnInit, OnDestroy {
   machine(id: number | undefined) {
     return id == null ? undefined : (this.preview?.machines ?? this.byId).get(id);
   }
+  hasPhoto(id: number) {
+    return this.photoSet.has(id);
+  }
+  // B35 same labels/dots as the board's technician panel (B29): working / holding
+  crewStatus(c: Crew) {
+    return TECH_STATUSES[c.working ? 0 : 1];
+  }
   // an old version (preview) has no repair status — plain grey boxes
   boxCls(m: Machine) {
     return this.preview ? 'bg-neutral-tint text-neutral-ink' : machineTile(m.status, m.onHold).cls;
@@ -406,6 +465,7 @@ export class LayoutPageComponent implements OnInit, OnDestroy {
         this.now = Date.now();
         this.data = this.editing && this.data ? { ...this.data, machines: res.machines } : res;
         this.byId = new Map(res.machines.map((m) => [m.id, m]));
+        this.photoSet = new Set(res.photoIds ?? []);
         if (this.picked) this.picked = this.byId.get(this.picked.id) ?? null;
         this.loaded = true;
       },
@@ -418,6 +478,7 @@ export class LayoutPageComponent implements OnInit, OnDestroy {
   @HostListener('window:resize')
   onResize() {
     this.wide = window.innerWidth >= EDIT_MIN_PX;
+    this.narrow = window.innerWidth < NARROW_PX;
   }
 
   // ---- view
