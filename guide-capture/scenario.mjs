@@ -212,3 +212,34 @@ else {
   console.log(`+ ${OFF_MACHINE}: ปิดใช้งาน (ชำรุด รอซ่อมใหญ่)`);
   if (APPLY) await call('admin', 'PUT', '/api/machine/status', { id: offRow.id, active: false, reasonCode: 'MAJOR_REPAIR', reasonText: 'มอเตอร์ไหม้ ส่งซ่อมภายนอก' });
 }
+
+// e. B34/B37: a factory layout (2 saves → history has an old version to preview) for the layout topics.
+// Lines SS and OF stay unplaced so the edit tray has machines in it. Skipped once any layout exists.
+const layout = await get('admin', '/api/layout');
+if (layout.version > 0) console.log(`· ผังโรงงาน: มีแล้ว (เวอร์ชัน ${layout.version}) ข้าม`);
+else {
+  console.log('+ ผังโรงงาน: วางผังตัวอย่าง 2 เวอร์ชัน');
+  const mid = (code) => layout.machines.find((m) => m.code === code)?.id ?? fail(`ไม่พบเครื่อง ${code} บนผัง`);
+  const row = (codes, x, y) => codes.map((c, i) => ({ type: 'MACHINE', machineId: mid(c), x: x + i * 7, y, w: 6, h: 4 }));
+  const v1 = [
+    { type: 'ZONE', label: 'ไลน์ SG', color: 'blue', x: 2, y: 2, w: 40, h: 18 },
+    ...row(['MC-A1', 'MC-A2', 'MC-A3', 'MC-A4', 'MC-A5'], 5, 5),
+    ...row(['MC-D1', 'MC-D2', 'MC-D3', 'MC-D4', 'MC-D5'], 5, 12),
+    { type: 'ZONE', label: 'ไลน์ WD', color: 'green', x: 46, y: 2, w: 32, h: 18 },
+    ...row(['MC-S1', 'MC-S2', 'MC-S3', 'MC-S4'], 48, 5),
+    ...row(['MC-S5', 'MC-S6'], 48, 12),
+    { type: 'ZONE', label: 'Annealing', color: 'amber', x: 2, y: 24, w: 24, h: 12 },
+    ...row(['MC-N1', 'MC-N2', 'MC-N3'], 4, 28),
+    { type: 'TEXT', label: 'ทางเดิน', x: 2, y: 40, w: 92, h: 3 },
+  ];
+  const v2 = [
+    ...v1,
+    { type: 'ZONE', label: 'เครื่องล้าง', color: 'gray', x: 30, y: 24, w: 18, h: 12 },
+    ...row(['MC-W1', 'MC-W2'], 33, 28),
+    { type: 'TEXT', label: 'ทางเข้า', x: 82, y: 49, w: 12, h: 3 },
+  ];
+  if (APPLY) {
+    await call('admin', 'PUT', '/api/layout', { version: 0, items: v1 });
+    await call('admin', 'PUT', '/api/layout', { version: 1, items: v2 });
+  }
+}

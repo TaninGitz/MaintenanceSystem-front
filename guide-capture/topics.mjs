@@ -66,6 +66,13 @@ async function openWorkLogs(page) {
   if (!(await card.locator('details[open]').count())) await card.locator('summary').click();
 }
 
+// B37 — factory layout: a machine box by code (its aria-label starts with the code)
+const layoutBox = (page, code) => page.locator(`main .layout-canvas button[aria-label^="${code} "]`).first();
+async function openLayout(page) {
+  await page.goto('app/layout');
+  await page.locator('main .layout-canvas button').first().waitFor();
+}
+
 // ---- round 3 (admin) helpers
 // req05 = a new employee on the temp password scenario.mjs set (out/ is gitignored)
 const newUserPassword = () => JSON.parse(fs.readFileSync(new URL('./out/new-user.json', import.meta.url), 'utf8')).password;
@@ -518,6 +525,123 @@ export const TOPICS = [
         marks: [
           [(page) => page.locator('.swal2-popup .swal2-textarea'), 'พิมพ์เหตุผลที่ตีกลับ (บังคับ) ให้ช่างรู้ว่ายังเสียตรงไหน'],
           [(page) => page.locator('.swal2-popup .swal2-actions'), 'กด "ส่งตีกลับ" · เปลี่ยนใจกด "ยกเลิก"'],
+        ],
+      },
+    ],
+  },
+  // B37 — factory layout (B34–B36) · layout comes from scenario.mjs step e (2 versions)
+  {
+    id: 'factory-layout',
+    title: 'ผังโรงงาน',
+    routes: ['/app/layout'],
+    note: 'ผังอัปเดตสีสถานะเองเป็นระยะ ไม่ต้องกดรีเฟรช · ใครที่เข้าระบบได้ดูผังได้ทุกคน',
+    steps: [
+      {
+        image: 'factory-layout-1',
+        alt: 'ผังโรงงาน ภาพรวม',
+        as: 'req01',
+        device: 'wide',
+        go: openLayout,
+        shoot: (page) => [pageContent(page)],
+        marks: [
+          [(page) => page.locator('main [aria-label="คำอธิบายสี"]'), 'สีของกล่องเครื่อง = สถานะเครื่อง แบบเดียวกับหน้าไลน์'],
+          [(page) => layoutBox(page, 'MC-A1'), 'แต่ละกล่องคือเครื่องหนึ่งเครื่อง วางตามตำแหน่งจริงในโรงงาน · แตะกล่องเพื่อดูรายละเอียด'],
+          [(page) => layoutBox(page, 'MC-A4').locator('xpath=following-sibling::span[1]'), 'รูปใต้กล่อง = ช่างที่อยู่ในงานของเครื่องนั้น · รูปสีเต็มขอบเขียว = กำลังซ่อม · รูปจาง = ถืองานไว้แต่ยังไม่จับเวลา'],
+          [(page) => byText(page, 'main button', 'เต็มจอ'), 'กด "เต็มจอ" เพื่อเปิดผังบนจอทีวีหรือจอใหญ่'],
+        ],
+      },
+      {
+        image: 'factory-layout-2',
+        alt: 'ป๊อปอัปรายละเอียดเครื่องบนผัง',
+        as: 'req01',
+        device: 'wide',
+        go: async (page) => {
+          await openLayout(page);
+          await layoutBox(page, 'MC-N2').click();
+          await modalPanel(page, 'MC-N2').waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'MC-N2')],
+        marks: [
+          [(page) => modalPanel(page, 'MC-N2').locator('span.rounded-full').first().locator('..'), 'สถานะเครื่อง และหยุดหรือผิดปกติมานานเท่าไร'],
+          [(page) => modalPanel(page, 'MC-N2').locator('ul[aria-label="ช่างในงาน"]'), 'ช่างในงานนี้ ช่างหลักหรือผู้ช่วย และสถานะตอนนี้'],
+          [(page) => byText(page, '.fixed.inset-0.z-50 a', 'ดูใบแจ้งซ่อม'), 'เปิดใบแจ้งซ่อมที่ค้างอยู่ของเครื่องนี้'],
+          [(page) => page.locator('.fixed.inset-0.z-50 a.btn-primary', { hasText: 'แจ้งซ่อม' }), 'แจ้งซ่อมเครื่องนี้ได้ทันที ระบบเลือกเครื่องให้แล้ว'],
+        ],
+      },
+      {
+        image: 'factory-layout-3',
+        alt: 'ผังโรงงานบนมือถือ',
+        as: 'req01',
+        go: openLayout,
+        shoot: (page) => [pageContent(page)],
+        marks: [
+          [(page) => page.locator('main .layout-canvas'), 'บนมือถือผังจะย่อลง ตัวเลขใต้กล่อง = จำนวนช่างในงาน · แตะกล่องเพื่อดูรายละเอียดเหมือนบนคอมพิวเตอร์'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'factory-layout-edit',
+    title: 'แก้ไขผังโรงงาน',
+    permission: 'master.manage',
+    note: 'แก้ผังได้บนคอมพิวเตอร์ (จอกว้าง) เท่านั้น · เครื่องที่ปิดใช้งานจะหายจากผัง และกลับมาที่เดิมเมื่อเปิดใช้อีกครั้ง',
+    steps: [
+      {
+        image: 'factory-layout-edit-1',
+        alt: 'หน้าแก้ไขผังโรงงาน',
+        as: 'admin',
+        device: 'wide',
+        go: async (page) => {
+          await openLayout(page);
+          await byText(page, 'main button', 'แก้ไขผัง').click();
+          await page.locator('main [role=toolbar]').waitFor();
+          // select a zone (its label corner — machines sit in the middle) → label / colour / delete controls
+          await page.locator('main [aria-label="โซน Annealing"]').click({ position: { x: 12, y: 8 } });
+          await page.locator('main [role=radiogroup]').waitFor();
+        },
+        shoot: (page) => [pageContent(page)],
+        marks: [
+          [(page) => page.locator('main aside[aria-label="เครื่องที่ยังไม่ได้วาง"]'), 'เครื่องที่ยังไม่ได้วาง แยกตามไลน์ — ลากจากตรงนี้ไปวางบนผัง'],
+          [(page) => byText(page, 'main [role=toolbar] button', '+ โซน').locator('..'), 'เพิ่มโซน (กรอบพื้นที่) หรือข้อความ เช่น ทางเดิน ทางเข้า'],
+          [(page) => page.locator('main [role=radiogroup]').locator('..'), 'ชิ้นที่เลือกอยู่: แก้ชื่อ เลือกสีโซน หรือลบ'],
+          [(page) => page.locator('main .layout-canvas'), 'ลากชิ้นเพื่อย้าย · ลากมุมขวาล่างเพื่อปรับขนาด · ปุ่มลูกศรขยับทีละช่อง'],
+          [(page) => byText(page, 'main button', 'บันทึกผัง').locator('..'), 'กด "บันทึกผัง" ทุกคนเห็นผังใหม่ทันที · "ยกเลิก" ทิ้งสิ่งที่แก้'],
+        ],
+      },
+      {
+        image: 'factory-layout-edit-2',
+        alt: 'หน้าต่างประวัติผัง',
+        as: 'admin',
+        device: 'wide',
+        go: async (page) => {
+          await openLayout(page);
+          await byText(page, 'main button', 'ประวัติผัง').click();
+          await modalPanel(page, 'ประวัติผัง').locator('ol li').first().waitFor();
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'ประวัติผัง')],
+        marks: [
+          [(page) => modalPanel(page, 'ประวัติผัง').locator('ol li').first(), 'ทุกครั้งที่บันทึกจะเก็บเป็นเวอร์ชันใหม่ พร้อมเวลาและชื่อคนแก้'],
+          [(page) => modalPanel(page, 'ประวัติผัง').locator('ol li').last().locator('span.text-primary'), 'กด "ดูผัง" เพื่อเปิดดูผังเวอร์ชันเก่า'],
+        ],
+      },
+      {
+        image: 'factory-layout-edit-3',
+        alt: 'ดูผังเวอร์ชันเก่าก่อนกู้คืน',
+        as: 'admin',
+        device: 'wide',
+        go: async (page) => {
+          await openLayout(page);
+          await byText(page, 'main button', 'ประวัติผัง').click();
+          await modalPanel(page, 'ประวัติผัง').locator('ol li').last().locator('button').click();
+          await page.locator('main [aria-label="กำลังดูผังเวอร์ชันเก่า"]').waitFor();
+        },
+        shoot: (page) => [pageContent(page)],
+        marks: [
+          [(page) => page.locator('main [aria-label="กำลังดูผังเวอร์ชันเก่า"] > span').first(), 'กำลังดูผังเก่า ผังเก่าไม่แสดงสีสถานะ'],
+          [(page) => byText(page, 'main button', 'กู้คืนเวอร์ชันนี้'), 'กด "กู้คืนเวอร์ชันนี้" เพื่อใช้ผังนี้แทน — ระบบบันทึกเป็นเวอร์ชันใหม่ ประวัติเดิมไม่หาย'],
+          [(page) => byText(page, 'main button', 'กลับผังปัจจุบัน'), 'กด "กลับผังปัจจุบัน" ถ้าแค่ดูเฉยๆ'],
         ],
       },
     ],
