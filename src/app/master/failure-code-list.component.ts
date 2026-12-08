@@ -5,6 +5,8 @@ import config from '../../config';
 import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
+import { exportExcel } from '../shared/excel-io';
+import { FailureCodeImportComponent } from './failure-code-import.component';
 import { FAILURE_GROUPS, FailureGroup, TypeRef, boundTypesLabel, groupLabel } from '../shared/failure-code';
 
 interface FailureCode {
@@ -23,7 +25,7 @@ interface FailureCode {
 @Component({
   selector: 'app-failure-code-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent],
+  imports: [FormsModule, ModalComponent, FailureCodeImportComponent],
   template: `
     <section class="card animate-fade-up p-5">
       <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -46,7 +48,12 @@ interface FailureCode {
           แสดงที่ปิดใช้งาน
         </label>
         @if (canEdit) {
-          <button class="btn-primary ml-auto h-11 text-sm" (click)="open()">+ เพิ่ม{{ label(group) }}</button>
+          <div class="ml-auto flex flex-wrap gap-2">
+            <!-- B38: all groups in one file; the export is also the import template -->
+            <button type="button" class="btn-ghost h-11 text-sm" (click)="exportAll()">Export Excel</button>
+            <button type="button" class="btn-ghost h-11 text-sm" (click)="importOpen = true">นำเข้า Excel</button>
+            <button class="btn-primary h-11 text-sm" (click)="open()">+ เพิ่ม{{ label(group) }}</button>
+          </div>
         }
       </div>
       <p class="mb-2 text-sm text-muted">{{ hint }} · ไม่ผูกประเภท = รหัสทั่วไป (แสดงกับทุก Component)</p>
@@ -124,6 +131,7 @@ interface FailureCode {
         </div>
       </form>
     </app-modal>
+    <app-failure-code-import [open]="importOpen" (close)="importOpen = false" (imported)="load()" />
   `,
 })
 export class FailureCodeListComponent implements OnInit {
@@ -136,8 +144,13 @@ export class FailureCodeListComponent implements OnInit {
   showModal = false;
   form = this.blank();
   deletedLinks = '';
+  importOpen = false;
 
   constructor(private http: HttpClient, private auth: AuthService) {}
+
+  exportAll() {
+    exportExcel(this.http, config.apiServer + '/api/failure-code/export', 'failure_codes');
+  }
 
   get canEdit() {
     return this.auth.hasPermission('master.manage');

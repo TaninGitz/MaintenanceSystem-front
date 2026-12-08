@@ -26,3 +26,43 @@ export function boundTypesLabel(types: TypeRef[]): string {
     .map((t) => (t.status === 'delete' ? `${t.name} (ลบแล้ว)` : t.name))
     .join(', ');
 }
+
+// ---- B38 Import from Excel — rules live in the API (utils/failureCodeImport); this shows its rows.
+export interface FcChange {
+  from: string;
+  to: string;
+}
+export interface FcImportRow {
+  row: number;
+  group: string;
+  code: string;
+  name: string;
+  typeNames: string[];
+  newTypes: string[];
+  status: 'new' | 'update' | 'same' | 'error';
+  changes: { name?: FcChange; types?: FcChange } | null;
+  message: string;
+}
+export interface FcImportSummary {
+  total: number;
+  new: number;
+  update: number;
+  same: number;
+  error: number;
+  newTypes: string[];
+}
+
+export function fcChangesText(changes: FcImportRow['changes']): string {
+  if (!changes) return '';
+  const parts: string[] = [];
+  if (changes.name) parts.push(`ชื่อ: ${changes.name.from} → ${changes.name.to}`);
+  if (changes.types) parts.push(`ประเภท: ${changes.types.from} → ${changes.types.to}`);
+  return parts.join(' · ');
+}
+
+// Component types the import creates (user 2026-12-08: unknown names → new types) — said up front
+// so a typo is caught in the preview.
+export function fcImportNote(newTypes: string[], done: boolean): string {
+  if (!newTypes.length) return '';
+  return `${done ? 'สร้างประเภท Component ใหม่แล้ว' : 'จะสร้างประเภท Component ใหม่'} ${newTypes.length} ประเภท: ${newTypes.join(', ')}`;
+}
