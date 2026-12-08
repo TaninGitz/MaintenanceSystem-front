@@ -14,6 +14,10 @@ import { A11yModule } from '@angular/cdk/a11y';
  * Backdrop close needs BOTH mousedown and click on the backdrop itself: drag-selecting text
  * in an input and releasing outside the panel fires `click` on the common ancestor (the
  * backdrop), which used to close the modal mid-edit. Panel stopPropagation can't catch that.
+ *
+ * The mousedown handler must be a method that returns nothing: Angular calls preventDefault()
+ * when a template listener's expression is `false`, and an inline assignment evaluates to the
+ * assigned value — that cancelled every mousedown in the panel, so inputs wouldn't take focus.
  */
 @Component({
   selector: 'app-modal',
@@ -23,7 +27,7 @@ import { A11yModule } from '@angular/cdk/a11y';
     @if (open) {
       <div
         class="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
-        (mousedown)="pressedOnBackdrop = $event.target === $event.currentTarget"
+        (mousedown)="onBackdropDown($event)"
         (click)="onBackdropClick($event)"
       >
         <div
@@ -61,6 +65,10 @@ export class ModalComponent {
   @Output() close = new EventEmitter<void>();
 
   pressedOnBackdrop = false;
+
+  onBackdropDown(e: MouseEvent): void {
+    this.pressedOnBackdrop = e.target === e.currentTarget;
+  }
 
   onBackdropClick(e: MouseEvent): void {
     const onBackdrop = e.target === e.currentTarget;
