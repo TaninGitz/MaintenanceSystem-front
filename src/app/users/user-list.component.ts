@@ -1,4 +1,5 @@
 import { copyText } from '../shared/copy-text';
+import { exportExcel } from '../shared/excel-io';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -58,7 +59,9 @@ interface Form {
       <div class="flex animate-fade-up flex-wrap items-center gap-3">
         <h2 class="page-title">ผู้ใช้</h2>
         <span class="text-sm text-muted">{{ total }} คน</span>
-        <button type="button" class="btn-ghost ml-auto h-11 px-5 text-sm" (click)="importOpen = true">นำเข้า Excel</button>
+        <!-- template for HR to fill in, then นำเข้า Excel (fill sheet + department / role reference sheets) -->
+        <button type="button" class="btn-ghost ml-auto h-11 px-5 text-sm" (click)="downloadTemplate()">Export แม่แบบ Excel</button>
+        <button type="button" class="btn-ghost h-11 px-5 text-sm" (click)="importOpen = true">นำเข้า Excel</button>
         <button type="button" class="btn-primary h-11 px-5 text-sm" (click)="openCreate()">+ เพิ่มผู้ใช้</button>
       </div>
 
@@ -246,6 +249,10 @@ export class UserListComponent implements OnInit {
   temp: { who: string; password: string } | null = null;
   cardsOf: UserRow | null = null;
   importOpen = false;
+
+  downloadTemplate() {
+    exportExcel(this.http, config.apiServer + '/api/user/import/template', 'user_import_template');
+  }
   photoBusy = false;
   copied = false;
   private seq = 0;
