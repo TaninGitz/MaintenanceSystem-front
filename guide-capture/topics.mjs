@@ -815,6 +815,32 @@ export const TOPICS = [
           [(page) => page.locator('main input[aria-label^="เลือกทั้งไลน์"]').first().locator('..'), 'ติ๊กเครื่องที่ต้องการ (หรือติ๊กทั้งไลน์) แล้วกด "พิมพ์ QR" เพื่อพิมพ์ป้ายติดเครื่อง'],
           [(page) => page.locator('main button', { hasText: '+ เพิ่มเครื่องจักร' }), 'เพิ่มเครื่องใหม่'],
           [(page) => card(page, 1), 'กดที่เครื่องเพื่อดูโครงสร้าง Component — เพิ่มจุดย่อยด้วย "+ ย่อย" ผู้แจ้งและช่างเลือกจุดที่เสียจากรายการนี้'],
+          [(page) => page.locator('main button', { hasText: /Export Excel|นำเข้า Excel/ }), 'เพิ่ม/แก้หลายเครื่องพร้อมกัน: กด "Export Excel" แก้ในไฟล์ แล้ว "นำเข้า Excel"'],
+        ],
+      },
+      {
+        // B42 — preview only (never press นำเข้า); the file matches the guide DB (fixtures/make-machine-import.cjs)
+        image: 'master-machine-import',
+        alt: 'หน้าต่างนำเข้าเครื่องจักรจาก Excel',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'machines');
+          await byText(page, 'main button', 'นำเข้า Excel').click();
+          const dlg = modalPanel(page, 'นำเข้าเครื่องจักร');
+          await dlg.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/machine-import.xlsx', import.meta.url)));
+          await dlg.getByRole('status').waitFor();
+          await page.waitForTimeout(700); // the panel fades in (0.55 s)
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'นำเข้าเครื่องจักร')],
+        marks: [
+          [(page) => modalPanel(page, 'นำเข้าเครื่องจักร').getByRole('status'), 'สรุปจากไฟล์: ใหม่ / อัปเดต / เหมือนเดิม / ผิด — ยังไม่บันทึกจนกว่าจะกด "นำเข้า"'],
+          [(page) => modalPanel(page, 'นำเข้าเครื่องจักร').locator('p.bg-warn-tint'), 'ชื่อรุ่นที่ยังไม่มี ระบบจะสร้างให้ แต่รุ่นใหม่ยังไม่มีแม่แบบ — ตรวจตัวสะกดก่อน (ติดป้าย "(ใหม่)" ในตาราง)'],
+          [(page) => modalPanel(page, 'นำเข้าเครื่องจักร').locator('tbody tr').first().locator('td').last(), 'เครื่องใหม่ได้โครงสร้าง Component จากแม่แบบของรุ่น เหมือนเพิ่มทีละเครื่อง'],
+          [(page) => modalPanel(page, 'นำเข้าเครื่องจักร').locator('tbody tr').nth(1).locator('td').last(), 'เครื่องที่มีอยู่แล้ว: แก้ชื่อ ย้ายไลน์ หรือเปลี่ยนรุ่นได้ (แสดงเดิม → ใหม่) — โครงสร้าง Component เดิมไม่เปลี่ยน'],
+          [(page) => modalPanel(page, 'นำเข้าเครื่องจักร').locator('tbody tr').last().locator('td').last(), 'แถวที่ผิดบอกเหตุผล และจะไม่ถูกนำเข้า เช่น รหัสไลน์ที่ไม่มีในระบบ'],
+          [(page) => modalPanel(page, 'นำเข้าเครื่องจักร').locator('button.btn-primary', { hasText: 'นำเข้า' }), 'กด "นำเข้า" เพื่อบันทึกเฉพาะแถวที่ถูก · สถานะเปิด/ปิดใช้งานไม่เปลี่ยนตามไฟล์'],
         ],
       },
       {
@@ -869,6 +895,8 @@ export const TOPICS = [
           await page.locator('main label', { hasText: 'แสดงที่ปิดใช้งาน' }).click();
           await page.fill('main input[aria-label="ค้นหาเครื่องจักร"]', 'M-WP');
           await page.locator('main [aria-label^="เหตุผลปิดใช้งาน"]').first().waitFor();
+          // the unfiltered list (from the checkbox) may answer last — wait until only the search hits are left
+          await page.locator('main').getByText('MC-A1', { exact: true }).waitFor({ state: 'detached' });
         },
         shoot: (page) => [card(page, 0)],
         marks: [
