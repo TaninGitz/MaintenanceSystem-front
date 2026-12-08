@@ -992,7 +992,8 @@ export const TOPICS = [
         go: (page) => page.goto('app/users'),
         shoot: (page) => [pageTitle(page), page.locator('main tbody tr').nth(5)],
         marks: [
-          [(page) => page.locator('main button', { hasText: /นำเข้า Excel|เพิ่มผู้ใช้/ }), 'เพิ่มทีละคน หรือนำเข้าหลายคนจาก Excel (ได้ไฟล์รหัสชั่วคราวกลับมา)'],
+          [(page) => page.locator('main button', { hasText: /Export แม่แบบ Excel|นำเข้า Excel/ }), 'เพิ่มหลายคน: กด "Export แม่แบบ Excel" ไปกรอก (มีชีตรหัสแผนก / Role ให้ดู) แล้ว "นำเข้า Excel" — ได้ไฟล์รหัสชั่วคราวกลับมา'],
+          [(page) => page.locator('main button', { hasText: 'เพิ่มผู้ใช้' }), 'เพิ่มทีละคน'],
           [(page) => page.locator('main [aria-label="ตัวกรอง"]'), 'ค้นหาและกรองตามสถานะ แผนก และ Role'],
           [(page) => page.locator('main tbody tr').nth(1).locator('td').last(), 'แก้ไขข้อมูล, จัดการบัตร, Reset รหัส หรือปิดใช้งาน'],
         ],
