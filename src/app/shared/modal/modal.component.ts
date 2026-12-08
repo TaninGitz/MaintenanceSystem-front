@@ -10,6 +10,10 @@ import { A11yModule } from '@angular/cdk/a11y';
  *   </app-modal>
  *
  * Escape and backdrop click both emit (close). cdkTrapFocus keeps Tab within the panel.
+ *
+ * Backdrop close needs BOTH mousedown and click on the backdrop itself: drag-selecting text
+ * in an input and releasing outside the panel fires `click` on the common ancestor (the
+ * backdrop), which used to close the modal mid-edit. Panel stopPropagation can't catch that.
  */
 @Component({
   selector: 'app-modal',
@@ -19,7 +23,8 @@ import { A11yModule } from '@angular/cdk/a11y';
     @if (open) {
       <div
         class="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
-        (click)="close.emit()"
+        (mousedown)="pressedOnBackdrop = $event.target === $event.currentTarget"
+        (click)="onBackdropClick($event)"
       >
         <div
           class="flex max-h-full w-full animate-fade-up flex-col rounded-[26px] bg-white shadow-xl"
@@ -54,4 +59,12 @@ export class ModalComponent {
   @Input() title = '';
   @Input() wide = false; // tables (e.g. import preview) — max-w-5xl instead of max-w-lg
   @Output() close = new EventEmitter<void>();
+
+  pressedOnBackdrop = false;
+
+  onBackdropClick(e: MouseEvent): void {
+    const onBackdrop = e.target === e.currentTarget;
+    if (onBackdrop && this.pressedOnBackdrop) this.close.emit();
+    this.pressedOnBackdrop = false;
+  }
 }
