@@ -14,6 +14,7 @@
 //   marks   [[page => locator, 'คำอธิบาย'], ...] — box n = index + 1
 
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const byText = (page, sel, text) => page.locator(sel, { hasText: text }).first();
 // a repair row — not the "+ แจ้งซ่อม" link (/app/repairs/new)
@@ -936,6 +937,31 @@ export const TOPICS = [
           [(page) => byText(page, 'main button', 'สาเหตุ').locator('..'), 'แยก 3 กลุ่ม: อาการ (ผู้แจ้งเลือก), สาเหตุ และการแก้ไข (ช่างเลือกตอนปิดงาน)'],
           [(page) => page.locator('main section.card thead').first(), 'ประเภท Component ที่ผูกไว้ — ผู้ใช้จะเห็นเฉพาะรหัสที่ตรงกับจุดที่เลือก'],
           [(page) => byText(page, 'main button', '+ เพิ่ม'), 'เพิ่มรหัสในกลุ่มที่เลือกอยู่'],
+          [(page) => byText(page, 'main button', 'นำเข้า Excel').locator('..').locator('button', { hasText: 'Excel' }), 'แก้หลายรหัสพร้อมกัน: กด "Export Excel" (ทุกกลุ่มในไฟล์เดียว) แก้ในไฟล์ แล้ว "นำเข้า Excel"'],
+        ],
+      },
+      {
+        // B41 — preview only (never press นำเข้า); the file matches the guide DB codes (fixtures/make-failure-code-import.cjs)
+        image: 'master-codes-import',
+        alt: 'หน้าต่างนำเข้า Failure code จาก Excel',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'failure-codes');
+          await byText(page, 'main button', 'นำเข้า Excel').click();
+          const dlg = modalPanel(page, 'นำเข้า Failure code');
+          await dlg.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/failure-code-import.xlsx', import.meta.url)));
+          await dlg.getByRole('status').waitFor();
+          await page.waitForTimeout(700); // the panel fades in (0.55 s)
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'นำเข้า Failure code')],
+        marks: [
+          [(page) => modalPanel(page, 'นำเข้า Failure code').getByRole('status'), 'สรุปจากไฟล์: ใหม่ / อัปเดต / เหมือนเดิม / ผิด — ยังไม่บันทึกจนกว่าจะกด "นำเข้า"'],
+          [(page) => modalPanel(page, 'นำเข้า Failure code').locator('p.bg-warn-tint'), 'ชื่อประเภท Component ที่ยังไม่มี ระบบจะสร้างให้ — ตรวจตัวสะกดก่อน (ติดป้าย "(ใหม่)" ในตาราง)'],
+          [(page) => modalPanel(page, 'นำเข้า Failure code').locator('tbody tr').first().locator('td').last(), 'รหัสที่มีอยู่แล้ว: แสดงสิ่งที่จะเปลี่ยน (เดิม → ใหม่) · ประเภท Component เป็นไปตามไฟล์ ช่องว่าง = ใช้ได้กับทุกจุด'],
+          [(page) => modalPanel(page, 'นำเข้า Failure code').locator('tbody tr').last().locator('td').last(), 'แถวที่ผิดบอกเหตุผล และจะไม่ถูกนำเข้า เช่น เปลี่ยนกลุ่มของรหัสเดิมไม่ได้'],
+          [(page) => modalPanel(page, 'นำเข้า Failure code').locator('button.btn-primary', { hasText: 'นำเข้า' }), 'กด "นำเข้า" เพื่อบันทึกเฉพาะแถวที่ถูก · สถานะเปิด/ปิดใช้งานไม่เปลี่ยนตามไฟล์'],
         ],
       },
       {
