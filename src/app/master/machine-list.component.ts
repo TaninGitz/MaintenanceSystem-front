@@ -10,6 +10,10 @@ import { DEACTIVATE_REASONS, InactiveReason, ModelRef, REASON_TEXT_MAX, deactiva
 import { showDateTime } from '../shared/repair';
 import AppSwal from '../shared/swal-theme';
 import { ComponentTreeComponent } from './component-tree.component';
+import { exportExcel } from '../shared/excel-io';
+import { ExcelImportComponent } from '../shared/excel-import/excel-import.component';
+import { ImportColumn } from '../shared/excel-import/import-view';
+import { MachineImportRow, machineChangesText, machineImportNote } from '../shared/machine';
 
 interface LineOpt extends MasterRef {
   id: number;
@@ -49,7 +53,7 @@ interface Form {
 @Component({
   selector: 'app-machine-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent, ComponentTreeComponent],
+  imports: [FormsModule, ModalComponent, ComponentTreeComponent, ExcelImportComponent],
   template: `
     <!-- minmax(0,…): grid items default to min-width:auto and would push the page wider than a phone -->
     <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(420px,520px)_minmax(0,1fr)]">
@@ -72,6 +76,9 @@ interface Form {
             พิมพ์ QR{{ selected.size ? ' (' + selected.size + ')' : '' }}
           </button>
           @if (canEdit) {
+            <!-- B39: every machine in one file; the export is also the import template -->
+            <button type="button" class="btn-ghost h-11 text-sm" (click)="exportAll()">Export Excel</button>
+            <button type="button" class="btn-ghost h-11 text-sm" (click)="importOpen = true">นำเข้า Excel</button>
             <button class="btn-primary h-11 text-sm" (click)="open()">+ เพิ่มเครื่องจักร</button>
           }
         </span>
@@ -232,6 +239,26 @@ interface Form {
         </div>
       </form>
     </app-modal>
+
+    <app-excel-import
+      [open]="importOpen"
+      title="นำเข้าเครื่องจักรจาก Excel"
+      endpoint="/api/machine/import"
+      fileLabel="เลือกไฟล์ Excel เครื่องจักร"
+      [columns]="importColumns"
+      [changesText]="importChanges"
+      [note]="importNote"
+      (close)="importOpen = false"
+      (imported)="load()"
+    >
+      <p>คอลัมน์: <b>รหัสเครื่อง</b> · <b>ชื่อ</b> · <b>รหัสไลน์</b> · <b>รุ่น</b> — แถวแรกเป็นหัวตาราง, ไม่เกิน 2000 แถว · ไฟล์ Export ใช้เป็นแม่แบบได้ (ดูรหัสไลน์และรุ่นในชีตที่ 2)</p>
+      <ul class="list-disc pl-5 text-muted">
+        <li>เครื่องใหม่ได้โครงสร้าง Component จากแม่แบบของรุ่น เหมือนเพิ่มทีละเครื่อง</li>
+        <li>รหัสที่มีอยู่แล้ว = อัปเดตชื่อ ย้ายไลน์ และเปลี่ยนป้ายรุ่นตามไฟล์ (รุ่นว่าง = ไม่ระบุ) — โครงสร้าง Component เดิมไม่เปลี่ยน</li>
+        <li>ชื่อรุ่นที่ยังไม่มี ระบบจะสร้างให้ (ยังไม่มีแม่แบบ) · รหัสไลน์ต้องมีอยู่แล้ว</li>
+        <li>ไม่เปลี่ยนสถานะเปิด/ปิดใช้งาน · แถวที่ผิดจะไม่ถูกนำเข้า — แก้ไฟล์แล้วนำเข้าซ้ำได้</li>
+      </ul>
+    </app-excel-import>
   `,
 })
 export class MachineListComponent implements OnInit {
@@ -245,6 +272,16 @@ export class MachineListComponent implements OnInit {
   selected = new Set<string>(); // machine codes — survives reloads/filtering
   activeId: number | null = null; // machine whose component tree is shown (B4b)
   showModal = false;
+  importOpen = false;
+  // B39: the shared import dialog — columns of the preview (fields, not getters)
+  readonly importColumns: ImportColumn<MachineImportRow>[] = [
+    { label: 'รหัสเครื่อง', cell: (r) => r.code, cls: 'font-mono whitespace-nowrap' },
+    { label: 'ชื่อ', cell: (r) => r.name },
+    { label: 'ไลน์', cell: (r) => r.lineCode, cls: 'whitespace-nowrap' },
+    { label: 'รุ่น', cell: (r) => (r.modelName ? [{ text: r.modelName, isNew: !!r.newModel }] : ''), empty: (r) => (r.status === 'error' ? '—' : 'ไม่ระบุ') },
+  ];
+  readonly importChanges = (r: MachineImportRow) => machineChangesText(r.changes);
+  readonly importNote = (s: { newModels: string[] }, done: boolean) => machineImportNote(s.newModels, done);
   form: Form = this.emptyForm();
   readonly lineText = lineLabel;
   readonly deptText = departmentLabel;
@@ -261,6 +298,10 @@ export class MachineListComponent implements OnInit {
   history: Reason[] = []; // edit modal: this machine's deactivate/activate rows, newest first
 
   constructor(private http: HttpClient, private auth: AuthService, private router: Router) {}
+
+  exportAll() {
+    exportExcel(this.http, config.apiServer + '/api/machine/export', 'machines');
+  }
 
   get canEdit() {
     return this.auth.hasPermission('master.manage');

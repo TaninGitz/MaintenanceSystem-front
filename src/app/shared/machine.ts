@@ -73,3 +73,41 @@ export function deactivateReasonMissing(code: string, text: string): string | nu
   if (code === 'OTHER' && !t) return 'เลือก "อื่นๆ" ต้องใส่รายละเอียด';
   return null;
 }
+
+// ---- B39 Import from Excel — rules live in the API (utils/machineImport); this shows its rows.
+export interface MachineImportChange {
+  from: string;
+  to: string;
+}
+export interface MachineImportRow {
+  row: number;
+  code: string;
+  name: string;
+  lineCode: string;
+  modelName: string;
+  newModel: string | null;
+  templateCount: number | null;
+  status: 'new' | 'update' | 'same' | 'error';
+  changes: { name?: MachineImportChange; line?: MachineImportChange; model?: MachineImportChange } | null;
+  message: string;
+}
+
+const MACHINE_FIELD_TH = { name: 'ชื่อ', line: 'ไลน์', model: 'รุ่น' } as const;
+const orNone = (s: string) => s || 'ไม่ระบุ';
+
+export function machineChangesText(changes: MachineImportRow['changes']): string {
+  if (!changes) return '';
+  return (['name', 'line', 'model'] as const)
+    .filter((k) => changes[k])
+    .map((k) => {
+      const c = changes[k]!;
+      return k === 'model' ? `${MACHINE_FIELD_TH[k]}: ${orNone(c.from)} → ${orNone(c.to)}` : `${MACHINE_FIELD_TH[k]}: ${c.from} → ${c.to}`;
+    })
+    .join(' · ');
+}
+
+// Models the import creates (user 2026-12-08) — said up front: they have no template yet.
+export function machineImportNote(newModels: string[], done: boolean): string {
+  if (!newModels.length) return '';
+  return `${done ? 'สร้างรุ่นใหม่แล้ว' : 'จะสร้างรุ่นใหม่'} ${newModels.length} รุ่น: ${newModels.join(', ')} — ยังไม่มีแม่แบบ เครื่องใหม่ของรุ่นนี้จึงยังไม่มีโครงสร้าง Component`;
+}

@@ -7,8 +7,9 @@ import { ModalComponent } from '../shared/modal/modal.component';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { exportExcel } from '../shared/excel-io';
 import { boundTypesLabel } from '../shared/failure-code';
-import { SparePart } from '../shared/spare-part';
-import { SparePartImportComponent } from './spare-part-import.component';
+import { PartImportRow, SparePart, partChangesText } from '../shared/spare-part';
+import { ExcelImportComponent } from '../shared/excel-import/excel-import.component';
+import { ImportColumn } from '../shared/excel-import/import-view';
 
 // Master data › อะไหล่ (B13a, spec §5.3): reference list (code, name, unit) — no stock. No delete
 // (repair requests reference parts from B13b) — deactivate. No component type ticked = general part;
@@ -16,7 +17,7 @@ import { SparePartImportComponent } from './spare-part-import.component';
 @Component({
   selector: 'app-spare-part-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent, SparePartImportComponent],
+  imports: [FormsModule, ModalComponent, ExcelImportComponent],
   template: `
     <section class="card animate-fade-up p-5">
       <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -106,7 +107,22 @@ import { SparePartImportComponent } from './spare-part-import.component';
       </form>
     </app-modal>
 
-    <app-spare-part-import [open]="importOpen" (close)="importOpen = false" (imported)="load()" />
+    <app-excel-import
+      [open]="importOpen"
+      title="นำเข้าอะไหล่จาก Excel"
+      endpoint="/api/spare-part/import"
+      fileLabel="เลือกไฟล์ Excel อะไหล่"
+      [columns]="importColumns"
+      [changesText]="importChanges"
+      (close)="importOpen = false"
+      (imported)="load()"
+    >
+      <p>คอลัมน์: <b>รหัส</b> · <b>ชื่อ</b> · <b>หน่วย</b> — แถวแรกเป็นหัวตาราง, ไม่เกิน 2000 แถว · ไฟล์ Export ใช้เป็นแม่แบบได้ (คอลัมน์ที่เกินจะไม่ถูกอ่าน)</p>
+      <ul class="list-disc pl-5 text-muted">
+        <li>รหัสที่มีอยู่แล้ว = อัปเดตชื่อและหน่วย (ไม่เปลี่ยนสถานะ และไม่แตะการผูกประเภท Component)</li>
+        <li>แถวที่ผิดจะไม่ถูกนำเข้า — แก้ไฟล์แล้วนำเข้าซ้ำได้</li>
+      </ul>
+    </app-excel-import>
   `,
 })
 export class SparePartListComponent implements OnInit {
@@ -116,6 +132,13 @@ export class SparePartListComponent implements OnInit {
   allTypes: { id: number; name: string }[] = [];
   showModal = false;
   importOpen = false;
+  // B39: the shared import dialog — columns of the preview (fields, not getters)
+  readonly importColumns: ImportColumn<PartImportRow>[] = [
+    { label: 'รหัส', cell: (r) => r.code, cls: 'font-mono whitespace-nowrap' },
+    { label: 'ชื่อ', cell: (r) => r.name },
+    { label: 'หน่วย', cell: (r) => r.unit, cls: 'whitespace-nowrap' },
+  ];
+  readonly importChanges = (r: PartImportRow) => partChangesText(r.changes);
   form = this.blank();
   deletedLinks = '';
   private seq = 0;

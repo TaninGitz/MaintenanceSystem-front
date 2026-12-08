@@ -1,4 +1,4 @@
-import { DEACTIVATE_REASONS, deactivateReasonLabel, deactivateReasonMissing, groupByLine, inactiveReasonText, machineQrUrl, modelOptions } from './machine';
+import { DEACTIVATE_REASONS, deactivateReasonLabel, deactivateReasonMissing, groupByLine, inactiveReasonText, machineChangesText, machineImportNote, machineQrUrl, modelOptions } from './machine';
 
 describe('machineQrUrl (QR = URL to the request form, user decision B4a)', () => {
   it('origin + /r/ + code', () => {
@@ -100,5 +100,21 @@ describe('deactivateReasonMissing — form check before sending', () => {
   it('detail over 200 characters', () => {
     expect(deactivateReasonMissing('IDLE', 'ก'.repeat(201))).toMatch(/200/);
     expect(deactivateReasonMissing('IDLE', 'ก'.repeat(200))).toBeNull();
+  });
+});
+
+describe('machine import preview (B39)', () => {
+  it('machineChangesText: name / line / model, blank model = ไม่ระบุ', () => {
+    expect(
+      machineChangesText({ name: { from: 'A', to: 'B' }, line: { from: 'WS', to: 'WD' }, model: { from: 'X', to: '' } }),
+    ).toBe('ชื่อ: A → B · ไลน์: WS → WD · รุ่น: X → ไม่ระบุ');
+    expect(machineChangesText({ model: { from: '', to: 'Y' } })).toBe('รุ่น: ไม่ระบุ → Y');
+    expect(machineChangesText(null)).toBe('');
+  });
+
+  it('machineImportNote: new models have no template yet', () => {
+    expect(machineImportNote([], false)).toBe('');
+    expect(machineImportNote(['K-500'], false)).toBe('จะสร้างรุ่นใหม่ 1 รุ่น: K-500 — ยังไม่มีแม่แบบ เครื่องใหม่ของรุ่นนี้จึงยังไม่มีโครงสร้าง Component');
+    expect(machineImportNote(['K-500', 'Z'], true)).toBe('สร้างรุ่นใหม่แล้ว 2 รุ่น: K-500, Z — ยังไม่มีแม่แบบ เครื่องใหม่ของรุ่นนี้จึงยังไม่มีโครงสร้าง Component');
   });
 });

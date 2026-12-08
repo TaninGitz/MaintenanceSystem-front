@@ -1,34 +1,33 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import config from '../../config';
-import AppSwal from '../shared/swal-theme';
-import { ModalComponent } from '../shared/modal/modal.component';
-import { PartImportRow, PartImportSummary, partChangesText, partImportBadge } from '../shared/spare-part';
+import config from '../../../config';
+import AppSwal from '../swal-theme';
+import { ModalComponent } from '../modal/modal.component';
+import { ImportColumn, ImportRowBase, ImportSummaryBase, cellParts, importBadge, importCount } from './import-view';
 
 interface ImportRes {
-  summary: PartImportSummary;
-  rows: PartImportRow[];
+  summary: ImportSummaryBase;
+  rows: ImportRowBase[];
 }
 
-// Import อะไหล่ from Excel (B13a): pick → preview (API dryRun) → write the rows that are right.
-// An existing code updates name / unit only (user 2026-11-30). The API decides; this shows its rows.
+// Import from Excel — one dialog for every master (อะไหล่ B13a, Failure code B38, เครื่องจักร B39):
+// pick → preview (API ?dryRun=1) → write the rows that are right → result. The API decides every row;
+// the page passes its columns, its from → to text and a note (things the import will create).
+// The help text (columns, rules) is the content: <app-excel-import ...> <p>…</p> </app-excel-import>.
+// Pass [columns] / functions as fields, never getters that build a new array (input churn).
 @Component({
-  selector: 'app-spare-part-import',
+  selector: 'app-excel-import',
   standalone: true,
   imports: [ModalComponent],
   template: `
-    <app-modal [open]="open" [wide]="!!result" title="นำเข้าอะไหล่จาก Excel" (close)="close.emit(); reset()">
+    <app-modal [open]="open" [wide]="!!result" [title]="title" (close)="close.emit(); reset()">
       @if (!result) {
         <div class="flex flex-col gap-3 text-sm">
-          <p>คอลัมน์: <b>รหัส</b> · <b>ชื่อ</b> · <b>หน่วย</b> — แถวแรกเป็นหัวตาราง, ไม่เกิน 2000 แถว · ไฟล์ Export ใช้เป็นแม่แบบได้ (คอลัมน์ที่เกินจะไม่ถูกอ่าน)</p>
-          <ul class="list-disc pl-5 text-muted">
-            <li>รหัสที่มีอยู่แล้ว = อัปเดตชื่อและหน่วย (ไม่เปลี่ยนสถานะ และไม่แตะการผูกประเภท Component)</li>
-            <li>แถวที่ผิดจะไม่ถูกนำเข้า — แก้ไฟล์แล้วนำเข้าซ้ำได้</li>
-          </ul>
+          <ng-content />
           <label class="btn-primary h-11 w-fit cursor-pointer px-5 text-sm" [class.pointer-events-none]="busy" [class.opacity-60]="busy">
             {{ busy ? 'กำลังตรวจไฟล์...' : 'เลือกไฟล์ .xlsx' }}
-            <input type="file" class="sr-only" accept=".xlsx" aria-label="เลือกไฟล์ Excel อะไหล่" (change)="pick($event)" />
+            <input type="file" class="sr-only" accept=".xlsx" [attr.aria-label]="fileLabel" (change)="pick($event)" />
           </label>
         </div>
       } @else {
@@ -41,19 +40,34 @@ interface ImportRes {
               @if (result.summary.error) {<span class="text-muted"> (แถวที่ผิดจะไม่ถูกนำเข้า)</span>}
             }
           </p>
+          @if (note(result.summary, done); as n) {
+            <p class="rounded-2xl bg-warn-tint px-4 py-2 text-sm text-warn-ink">{{ n }}</p>
+          }
           <div class="max-h-[55vh] overflow-auto">
             <table class="table-soft">
-              <thead><tr><th class="py-2">แถว</th><th>รหัส</th><th>ชื่อ</th><th>หน่วย</th><th>สถานะ</th></tr></thead>
+              <thead>
+                <tr>
+                  <th class="py-2">แถว</th>
+                  @for (c of columns; track c.label) {<th>{{ c.label }}</th>}
+                  <th>สถานะ</th>
+                </tr>
+              </thead>
               <tbody>
                 @for (r of result.rows; track r.row) {
                   <tr>
                     <td class="py-1.5 text-muted">{{ r.row }}</td>
-                    <td class="font-mono whitespace-nowrap">{{ r.code || '—' }}</td>
-                    <td>{{ r.name || '—' }}</td>
-                    <td class="whitespace-nowrap">{{ r.unit || '—' }}</td>
+                    @for (c of columns; track c.label) {
+                      <td [class]="c.cls ?? ''">
+                        @for (p of parts(c, r); track $index; let last = $last) {
+                          <span [class.font-semibold]="p.isNew" [class.text-warn-ink]="p.isNew">{{ p.text }}{{ p.isNew ? ' (ใหม่)' : '' }}</span>{{ last ? '' : ', ' }}
+                        } @empty {
+                          <span [class.text-muted]="!!c.empty">{{ c.empty ? c.empty(r) : '—' }}</span>
+                        }
+                      </td>
+                    }
                     <td>
                       <span class="badge whitespace-nowrap" [class]="badge(r).cls">{{ badge(r).label }}</span>
-                      @if (changes(r)) {<span class="block text-xs text-muted">{{ changes(r) }}</span>}
+                      @if (changesText(r); as ch) {<span class="block text-xs text-muted">{{ ch }}</span>}
                       @if (r.message && r.status !== 'same') {<span class="block text-xs" [class]="r.status === 'error' ? 'text-danger' : 'text-hold-ink'">{{ r.message }}</span>}
                     </td>
                   </tr>
@@ -67,8 +81,8 @@ interface ImportRes {
               <button type="button" class="btn-primary h-11 px-5 text-sm" (click)="close.emit(); reset()">ปิด</button>
             } @else {
               <button type="button" class="btn-ghost h-11 px-5 text-sm" [disabled]="busy" (click)="reset()">เลือกไฟล์ใหม่</button>
-              <button type="button" class="btn-primary h-11 px-5 text-sm" [disabled]="busy || !(result.summary.new + result.summary.update)" (click)="commit()">
-                {{ busy ? 'กำลังนำเข้า...' : 'นำเข้า ' + (result.summary.new + result.summary.update) + ' รายการ' }}
+              <button type="button" class="btn-primary h-11 px-5 text-sm" [disabled]="busy || !count()" (click)="commit()">
+                {{ busy ? 'กำลังนำเข้า...' : 'นำเข้า ' + count() + ' รายการ' }}
               </button>
             }
           </div>
@@ -77,8 +91,14 @@ interface ImportRes {
     </app-modal>
   `,
 })
-export class SparePartImportComponent {
+export class ExcelImportComponent {
   @Input() open = false;
+  @Input() title = '';
+  @Input() endpoint = ''; // e.g. /api/spare-part/import — the preview adds ?dryRun=1
+  @Input() fileLabel = 'เลือกไฟล์ Excel';
+  @Input() columns: ImportColumn[] = [];
+  @Input() changesText: (r: any) => string = () => '';
+  @Input() note: (summary: any, done: boolean) => string = () => '';
   @Output() close = new EventEmitter<void>();
   @Output() imported = new EventEmitter<void>();
 
@@ -88,8 +108,9 @@ export class SparePartImportComponent {
   fileName = '';
   private file: File | null = null;
 
-  badge = (r: PartImportRow) => partImportBadge(r.status, this.done);
-  changes = (r: PartImportRow) => partChangesText(r.changes);
+  badge = (r: ImportRowBase) => importBadge(r.status, this.done);
+  parts = (c: ImportColumn, r: ImportRowBase) => cellParts(c.cell(r));
+  count = () => (this.result ? importCount(this.result.summary) : 0);
 
   constructor(private http: HttpClient) {}
 
@@ -100,7 +121,7 @@ export class SparePartImportComponent {
     if (!file) return;
     this.busy = true;
     try {
-      this.result = await firstValueFrom(this.http.post<ImportRes>(config.apiServer + '/api/spare-part/import?dryRun=1', this.form(file)));
+      this.result = await firstValueFrom(this.http.post<ImportRes>(config.apiServer + this.endpoint + '?dryRun=1', this.form(file)));
       this.file = file;
       this.fileName = file.name;
     } catch (err: any) {
@@ -114,7 +135,7 @@ export class SparePartImportComponent {
     if (!this.file) return;
     this.busy = true;
     try {
-      this.result = await firstValueFrom(this.http.post<ImportRes>(config.apiServer + '/api/spare-part/import', this.form(this.file)));
+      this.result = await firstValueFrom(this.http.post<ImportRes>(config.apiServer + this.endpoint, this.form(this.file)));
       this.done = true;
       this.imported.emit();
     } catch (err: any) {

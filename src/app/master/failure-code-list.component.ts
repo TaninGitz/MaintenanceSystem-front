@@ -6,8 +6,9 @@ import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { exportExcel } from '../shared/excel-io';
-import { FailureCodeImportComponent } from './failure-code-import.component';
-import { FAILURE_GROUPS, FailureGroup, TypeRef, boundTypesLabel, groupLabel } from '../shared/failure-code';
+import { ExcelImportComponent } from '../shared/excel-import/excel-import.component';
+import { ImportColumn } from '../shared/excel-import/import-view';
+import { FAILURE_GROUPS, FailureGroup, FcImportRow, FcImportSummary, TypeRef, boundTypesLabel, fcChangesText, fcImportNote, groupLabel } from '../shared/failure-code';
 
 interface FailureCode {
   id: number;
@@ -25,7 +26,7 @@ interface FailureCode {
 @Component({
   selector: 'app-failure-code-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent, FailureCodeImportComponent],
+  imports: [FormsModule, ModalComponent, ExcelImportComponent],
   template: `
     <section class="card animate-fade-up p-5">
       <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -131,7 +132,25 @@ interface FailureCode {
         </div>
       </form>
     </app-modal>
-    <app-failure-code-import [open]="importOpen" (close)="importOpen = false" (imported)="load()" />
+    <app-excel-import
+      [open]="importOpen"
+      title="นำเข้า Failure code จาก Excel"
+      endpoint="/api/failure-code/import"
+      fileLabel="เลือกไฟล์ Excel Failure code"
+      [columns]="importColumns"
+      [changesText]="importChanges"
+      [note]="importNote"
+      (close)="importOpen = false"
+      (imported)="load()"
+    >
+      <p>คอลัมน์: <b>กลุ่ม</b> · <b>รหัส</b> · <b>ชื่อ</b> · <b>ประเภท Component</b> — แถวแรกเป็นหัวตาราง, ไม่เกิน 2000 แถว · ไฟล์ Export ใช้เป็นแม่แบบได้ (ดูค่าที่ใช้ได้ในชีตที่ 2)</p>
+      <ul class="list-disc pl-5 text-muted">
+        <li>กลุ่ม: อาการ / สาเหตุ / การแก้ไข — รหัสที่มีอยู่แล้วเปลี่ยนกลุ่มไม่ได้</li>
+        <li>รหัสที่มีอยู่แล้ว = อัปเดตชื่อและประเภท Component ตามไฟล์ (ช่องว่าง หรือ "ทั่วไป" = ไม่ผูกประเภท ใช้ได้กับทุก Component)</li>
+        <li>ชื่อประเภท Component ที่ยังไม่มี ระบบจะสร้างให้ — ตรวจตัวสะกดใน preview ก่อนกดนำเข้า</li>
+        <li>ไม่เปลี่ยนสถานะเปิด/ปิดใช้งาน · แถวที่ผิดจะไม่ถูกนำเข้า — แก้ไฟล์แล้วนำเข้าซ้ำได้</li>
+      </ul>
+    </app-excel-import>
   `,
 })
 export class FailureCodeListComponent implements OnInit {
@@ -145,6 +164,15 @@ export class FailureCodeListComponent implements OnInit {
   form = this.blank();
   deletedLinks = '';
   importOpen = false;
+  // B38/B39: the shared import dialog — columns of the preview (fields, not getters)
+  readonly importColumns: ImportColumn<FcImportRow>[] = [
+    { label: 'กลุ่ม', cell: (r) => groupLabel(r.group), cls: 'whitespace-nowrap' },
+    { label: 'รหัส', cell: (r) => r.code, cls: 'font-mono whitespace-nowrap' },
+    { label: 'ชื่อ', cell: (r) => r.name },
+    { label: 'ประเภท Component', cell: (r) => r.typeNames.map((t) => ({ text: t, isNew: r.newTypes.includes(t) })), empty: (r) => (r.status === 'error' ? '—' : 'ทั่วไป') },
+  ];
+  readonly importChanges = (r: FcImportRow) => fcChangesText(r.changes);
+  readonly importNote = (s: FcImportSummary, done: boolean) => fcImportNote(s.newTypes, done);
 
   constructor(private http: HttpClient, private auth: AuthService) {}
 
