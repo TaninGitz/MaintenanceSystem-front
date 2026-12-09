@@ -1,9 +1,9 @@
-// Excel import dialog (shared by อะไหล่ B13a, Failure code B38, เครื่องจักร B39) — display helpers.
+// Excel import dialog (shared by อะไหล่ B13a, Failure code B38, เครื่องจักร B39, แม่แบบ Component B40) — display helpers.
 // Every import API answers { summary, rows } with the same row statuses; the rules live in the API.
 export type ImportStatus = 'new' | 'update' | 'same' | 'error';
 
 export interface ImportRowBase {
-  row: number;
+  row: number | null; // null = a row the API adds (B40: a parent created, a node turned off)
   status: ImportStatus;
   message: string;
 }

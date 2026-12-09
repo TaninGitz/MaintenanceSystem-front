@@ -6,6 +6,10 @@ import { AuthService } from '../services/auth.service';
 import { ModalComponent } from '../shared/modal/modal.component';
 import AppSwal, { DangerSwal } from '../shared/swal-theme';
 import { ComponentTreeComponent, MachineRef } from './component-tree.component';
+import { exportExcel } from '../shared/excel-io';
+import { ExcelImportComponent } from '../shared/excel-import/excel-import.component';
+import { ImportColumn } from '../shared/excel-import/import-view';
+import { TemplateImportRow, templateChangesText, templateImportNote, templatePathText } from '../shared/model-template-import';
 
 interface MachineModel {
   id: number;
@@ -22,7 +26,7 @@ interface MachineModel {
 @Component({
   selector: 'app-machine-model-list',
   standalone: true,
-  imports: [FormsModule, ModalComponent, ComponentTreeComponent],
+  imports: [FormsModule, ModalComponent, ComponentTreeComponent, ExcelImportComponent],
   template: `
     <section class="card animate-fade-up p-5">
       <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -31,7 +35,12 @@ interface MachineModel {
           แสดงที่ปิดใช้งาน
         </label>
         @if (canEdit) {
-          <button type="button" class="btn-primary ml-auto h-11 text-sm" (click)="open()">+ เพิ่มรุ่น</button>
+          <span class="ml-auto flex flex-wrap gap-2">
+            <!-- B40: every active model's template in one file; the export is also the import template -->
+            <button type="button" class="btn-ghost h-11 text-sm" (click)="exportTemplates()">Export Excel</button>
+            <button type="button" class="btn-ghost h-11 text-sm" (click)="importOpen = true">นำเข้า Excel</button>
+            <button type="button" class="btn-primary h-11 text-sm" (click)="open()">+ เพิ่มรุ่น</button>
+          </span>
         }
       </div>
       <div class="overflow-x-auto">
@@ -84,6 +93,27 @@ interface MachineModel {
         </div>
       </form>
     </app-modal>
+
+    <app-excel-import
+      [open]="importOpen"
+      title="นำเข้าแม่แบบ Component จาก Excel"
+      endpoint="/api/model-template/import"
+      fileLabel="เลือกไฟล์ Excel แม่แบบ Component"
+      [columns]="importColumns"
+      [changesText]="importChanges"
+      [note]="importNote"
+      (close)="importOpen = false"
+      (imported)="onImported()"
+    >
+      <p>คอลัมน์: <b>รุ่น</b> · <b>ชั้น 1</b> · <b>ชั้น 2</b> · <b>ชั้น 3</b> · <b>ประเภท Component</b> — แถวแรกเป็นหัวตาราง, 1 แถวต่อ 1 จุด, ไม่เกิน 2000 แถว · ไฟล์ Export ใช้เป็นแม่แบบได้ (ดูรุ่นและประเภทในชีตที่ 2)</p>
+      <ul class="list-disc pl-5 text-muted">
+        <li><b>ไฟล์คือแม่แบบทั้งหมดของรุ่น</b> — จุดของรุ่นนั้นที่ไม่มีในไฟล์จะถูกปิดใช้งาน · รุ่นที่ไม่อยู่ในไฟล์ไม่เปลี่ยน</li>
+        <li>เปลี่ยนชื่อจุดในไฟล์ = ปิดจุดเดิม + เพิ่มจุดใหม่ · จุดแม่ที่ไม่มีแถวของตัวเอง ระบบสร้างให้ (ไม่มีประเภท)</li>
+        <li>ชื่อรุ่น / ประเภทที่ยังไม่มี ระบบจะสร้างให้ · ประเภทว่าง = ไม่ระบุ</li>
+        <li>รุ่นที่มีแถวผิดแม้แถวเดียวจะไม่ถูกนำเข้าทั้งรุ่น — แก้ไฟล์แล้วนำเข้าซ้ำได้</li>
+        <li>มีผลกับเครื่องที่เพิ่มใหม่เท่านั้น — เครื่องที่มีอยู่แล้วไม่เปลี่ยน</li>
+      </ul>
+    </app-excel-import>
   `,
 })
 export class MachineModelListComponent implements OnInit {
@@ -94,11 +124,30 @@ export class MachineModelListComponent implements OnInit {
   form = { id: 0, name: '', updatedAt: null as string | null };
   owner: MachineRef | null = null; // the model whose template is open (code = model name)
   machines: MachineRef[] = []; // sources for "สร้างจากเครื่อง"
+  importOpen = false;
+  // B40: the shared import dialog — columns of the preview (fields, not getters)
+  readonly importColumns: ImportColumn<TemplateImportRow>[] = [
+    { label: 'รุ่น', cell: (r) => (r.modelName ? [{ text: r.modelName, isNew: !!r.newModel }] : ''), cls: 'whitespace-nowrap' },
+    { label: 'จุด', cell: (r) => templatePathText(r.path) },
+    { label: 'ประเภท', cell: (r) => (r.typeName ? [{ text: r.typeName, isNew: !!r.newType }] : ''), empty: (r) => (r.status === 'error' ? '—' : 'ไม่ระบุ') },
+  ];
+  readonly importChanges = (r: TemplateImportRow) => templateChangesText(r.changes);
+  readonly importNote = templateImportNote;
 
   constructor(private http: HttpClient, private auth: AuthService) {}
 
   get canEdit() {
     return this.auth.hasPermission('master.manage');
+  }
+
+  exportTemplates() {
+    exportExcel(this.http, config.apiServer + '/api/model-template/export', 'model-templates');
+  }
+
+  // The open tree only reloads for another model — close it so the next pick shows the imported one.
+  onImported() {
+    this.owner = null;
+    this.load();
   }
 
   ngOnInit() {

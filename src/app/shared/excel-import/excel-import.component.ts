@@ -53,9 +53,9 @@ interface ImportRes {
                 </tr>
               </thead>
               <tbody>
-                @for (r of result.rows; track r.row) {
+                @for (r of result.rows; track $index) {
                   <tr>
-                    <td class="py-1.5 text-muted">{{ r.row }}</td>
+                    <td class="py-1.5 text-muted">{{ r.row ?? '—' }}</td>
                     @for (c of columns; track c.label) {
                       <td [class]="c.cls ?? ''">
                         @for (p of parts(c, r); track $index; let last = $last) {
