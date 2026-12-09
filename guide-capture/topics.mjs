@@ -944,6 +944,34 @@ export const TOPICS = [
           [(page) => page.locator('main button', { hasText: '+ เพิ่มรุ่น' }), 'เพิ่มรุ่นเครื่อง'],
           [(page) => card(page, 0).locator('table'), 'รายการรุ่น จำนวนเครื่อง และจำนวนจุดในแม่แบบ — กดที่รุ่นเพื่อแก้แม่แบบ'],
           [(page) => card(page, 1), 'แม่แบบ Component ของรุ่นนั้น — เพิ่ม/แก้ได้เหมือนโครงสร้างของเครื่อง'],
+          [(page) => page.locator('main button', { hasText: /Export Excel|นำเข้า Excel/ }), 'แก้แม่แบบหลายรุ่นพร้อมกัน: กด "Export Excel" แก้ในไฟล์ แล้ว "นำเข้า Excel"'],
+        ],
+      },
+      {
+        // B44 — preview only (never press นำเข้า); the file matches the guide DB (fixtures/make-model-template-import.cjs)
+        image: 'master-model-import',
+        alt: 'หน้าต่างนำเข้าแม่แบบ Component จาก Excel',
+        as: 'admin',
+        device: 'desktop',
+        go: async (page) => {
+          await masterTab(page, 'models');
+          await byText(page, 'main button', 'นำเข้า Excel').click();
+          const dlg = modalPanel(page, 'นำเข้าแม่แบบ');
+          await dlg.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/model-template-import.xlsx', import.meta.url)));
+          await dlg.getByRole('status').waitFor();
+          // the rows the API adds ("—": parent created, node turned off) come last — scroll them into the shot
+          await dlg.locator('div.overflow-auto').evaluate((el) => (el.scrollTop = el.scrollHeight));
+          await page.waitForTimeout(700); // the panel fades in (0.55 s)
+        },
+        frame: 'tight',
+        shoot: (page) => [modalPanel(page, 'นำเข้าแม่แบบ')],
+        marks: [
+          [(page) => modalPanel(page, 'นำเข้าแม่แบบ').getByRole('status'), 'สรุปจากไฟล์: ใหม่ / อัปเดต / เหมือนเดิม / ผิด — ยังไม่บันทึกจนกว่าจะกด "นำเข้า"'],
+          [(page) => modalPanel(page, 'นำเข้าแม่แบบ').locator('p.bg-warn-tint'), 'สิ่งที่จะเกิดเพิ่ม: จุดที่จะถูกปิด รุ่นใหม่ และประเภทใหม่ที่ระบบสร้างให้ — ตรวจตัวสะกดก่อน (ติดป้าย "(ใหม่)" ในตาราง)'],
+          [(page) => modalPanel(page, 'นำเข้าแม่แบบ').locator('tbody tr', { hasText: 'หัวฉีด' }).locator('td').last(), 'รุ่นที่มีแถวผิดแม้แถวเดียว จะไม่ถูกนำเข้าทั้งรุ่น — แก้ไฟล์แล้วนำเข้าใหม่'],
+          [(page) => modalPanel(page, 'นำเข้าแม่แบบ').locator('tbody tr', { hasText: 'จุดแม่ — สร้างให้' }).locator('td').last(), 'จุดแม่ที่ไม่มีแถวของตัวเอง ระบบสร้างให้ (แถว "—" คือแถวที่ระบบเพิ่ม ไม่ได้มาจากไฟล์)'],
+          [(page) => modalPanel(page, 'นำเข้าแม่แบบ').locator('tbody tr', { hasText: 'ไม่มีในไฟล์' }).locator('td').last(), 'ไฟล์คือแม่แบบทั้งหมดของรุ่น — จุดที่ไม่มีในไฟล์จะถูกปิดใช้งาน · รุ่นที่ไม่อยู่ในไฟล์ไม่เปลี่ยน'],
+          [(page) => modalPanel(page, 'นำเข้าแม่แบบ').locator('button.btn-primary', { hasText: 'นำเข้า' }), 'กด "นำเข้า" เพื่อบันทึก · มีผลกับเครื่องที่เพิ่มใหม่เท่านั้น เครื่องเดิมไม่เปลี่ยน'],
         ],
       },
     ],
