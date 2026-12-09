@@ -212,16 +212,21 @@ export class RepairListComponent implements OnInit {
     this.load(true);
   }
 
+  private seq = 0;
+
   private load(append: boolean) {
     const params: Record<string, string> = { ...this.filterParams(), page: String(this.page) };
     this.loading = true;
+    const seq = ++this.seq; // B43: a slower older response never overwrites a newer filter's (search types one request per key)
     this.http.get<{ total: number; results: Row[] }>(config.apiServer + '/api/repair/list', { params }).subscribe({
       next: (res) => {
+        if (seq !== this.seq) return;
         this.total = res.total;
         this.rows = append ? [...this.rows, ...res.results] : res.results;
         this.loading = false;
       },
       error: (err) => {
+        if (seq !== this.seq) return;
         this.loading = false;
         AppSwal.fire({ title: 'เกิดข้อผิดพลาด', text: err.error?.message || 'โหลดข้อมูลไม่สำเร็จ', icon: 'error' });
       },

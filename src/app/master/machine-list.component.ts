@@ -272,6 +272,7 @@ export class MachineListComponent implements OnInit {
   selected = new Set<string>(); // machine codes — survives reloads/filtering
   activeId: number | null = null; // machine whose component tree is shown (B4b)
   showModal = false;
+  private seq = 0;
   importOpen = false;
   // B39: the shared import dialog — columns of the preview (fields, not getters)
   readonly importColumns: ImportColumn<MachineImportRow>[] = [
@@ -328,8 +329,10 @@ export class MachineListComponent implements OnInit {
     const params: Record<string, string> = {};
     if (this.q.trim()) params['q'] = this.q.trim();
     if (this.includeInactive) params['includeInactive'] = '1';
+    const seq = ++this.seq; // B43: a slower older response never overwrites a newer filter's
     this.http.get<{ results: Machine[] }>(config.apiServer + '/api/machine/list', { params }).subscribe({
       next: (res) => {
+        if (seq !== this.seq) return;
         this.machines = res.results;
         this.groups = groupByLine(res.results);
       },

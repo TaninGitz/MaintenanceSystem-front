@@ -88,6 +88,7 @@ interface MachineModel {
 })
 export class MachineModelListComponent implements OnInit {
   includeInactive = false;
+  private seq = 0;
   models: MachineModel[] = [];
   showModal = false;
   form = { id: 0, name: '', updatedAt: null as string | null };
@@ -111,8 +112,11 @@ export class MachineModelListComponent implements OnInit {
 
   load() {
     const params: Record<string, string> = this.includeInactive ? { includeInactive: '1' } : {};
+    const seq = ++this.seq; // B43: a slower older response never overwrites a newer filter's
     this.http.get<{ results: MachineModel[] }>(config.apiServer + '/api/machine-model/list', { params }).subscribe({
-      next: (res) => (this.models = res.results),
+      next: (res) => {
+        if (seq === this.seq) this.models = res.results;
+      },
       error: (err) => this.error(err, 'โหลดข้อมูลไม่สำเร็จ'),
     });
   }

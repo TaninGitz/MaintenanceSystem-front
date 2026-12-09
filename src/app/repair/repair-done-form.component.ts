@@ -141,14 +141,18 @@ export class RepairDoneFormComponent implements OnInit {
   }
 
   // cause / action dropdowns follow the actual component's type (B4c pickOptions)
+  private codeSeq: Record<string, number> = {};
+
   loadCodes() {
     if (this.isModify) return; // B30 — no cause / action codes
     const typeId = this.components.find((c) => c.id === this.v.actualComponentId)?.componentTypeId;
     for (const g of this.groups) {
       const params: Record<string, string> = { pick: '1', group: g.key };
       if (typeId) params['componentTypeId'] = String(typeId);
+      const seq = (this.codeSeq[g.key] = (this.codeSeq[g.key] ?? 0) + 1); // B43: per group — a component picked before must not win
       this.http.get<{ results: Code[] }>(`${config.apiServer}/api/failure-code/list`, { params }).subscribe({
         next: (res) => {
+          if (seq !== this.codeSeq[g.key]) return;
           this.codes = { ...this.codes, [g.key]: res.results };
           const cur = this.v[g.codeKey];
           if (cur != null && cur !== OTHER && !res.results.some((c) => c.id === cur)) this.v[g.codeKey] = null;

@@ -161,6 +161,7 @@ export class FailureCodeListComponent implements OnInit {
   codes: FailureCode[] = [];
   allTypes: { id: number; name: string }[] = [];
   showModal = false;
+  private seq = 0;
   form = this.blank();
   deletedLinks = '';
   importOpen = false;
@@ -204,8 +205,11 @@ export class FailureCodeListComponent implements OnInit {
     const params: Record<string, string> = { group: this.group };
     if (this.q.trim()) params['q'] = this.q.trim();
     if (this.includeInactive) params['includeInactive'] = '1';
+    const seq = ++this.seq; // B43: a slower older response never overwrites a newer filter's
     this.http.get<{ results: FailureCode[] }>(config.apiServer + '/api/failure-code/list', { params }).subscribe({
-      next: (res) => (this.codes = res.results),
+      next: (res) => {
+        if (seq === this.seq) this.codes = res.results;
+      },
       error: (err) => this.error(err, 'โหลดข้อมูลไม่สำเร็จ'),
     });
   }

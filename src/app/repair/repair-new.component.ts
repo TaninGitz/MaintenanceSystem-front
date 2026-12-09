@@ -237,12 +237,16 @@ export class RepairNewComponent implements OnInit {
   }
 
   // general symptoms + those bound to the picked component's type (B4c pickOptions)
+  private symptomSeq = 0;
+
   loadSymptoms() {
     const typeId = this.components.find((c) => c.id === this.componentId)?.componentTypeId;
     const params: Record<string, string> = { pick: '1', group: 'SYMPTOM' };
     if (typeId) params['componentTypeId'] = String(typeId);
+    const seq = ++this.symptomSeq; // B43: options of a component picked before must not win
     this.http.get<{ results: Code[] }>(config.apiServer + '/api/failure-code/list', { params }).subscribe({
       next: (res) => {
+        if (seq !== this.symptomSeq) return;
         this.symptoms = res.results;
         if (this.symptomId !== OTHER && !this.symptoms.some((s) => s.id === this.symptomId)) this.symptomId = null;
       },
